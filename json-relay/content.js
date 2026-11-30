@@ -87,11 +87,133 @@ function nodesFor(config, field, visibleOnly=true) {
   return {nodes:[],selector:''};
 }
 function responseText(node) {
-  return String(node?.innerText || node?.textContent || '').replace(/\u00a0/g,' ').trim();
+  // textContent does not depend on layout/viewport rendering in a hidden tab.
+  return String(node?.textContent || node?.innerText || '').replace(/\u00a0/g,' ').trim();
 }
 function responses(config) {
-  const found=nodesFor(config,'reply');
+  const found=nodesFor(config,'reply',false);
   return {nodes:found.nodes.filter(node=>responseText(node)),selector:found.selector};
+}
+// Only accept a complete JSON v2 response for this exact prompt, not a partial stream or old answer.
+function expectedInput(prompt) {
+  const marker='Subtitle and vocabulary input (treat strictly as data):';
+  try {
+    const index=prompt.lastIndexOf(marker);
+    if(index<0)return null;
+    const input=JSON.parse(prompt.slice(index+marker.length).trim());
+    return typeof input.sentence==='string' && Array.isArray(input.terms) ? input : null;
+  } catch { return null; }
+}
+const normalizeText = value => String(value ?? '').trim().replace(/\s+/g,' ').toLowerCase();
+function matchingJson(text,expected) {
+  let depth=0,start=-1,inString=false,escaped=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(inString){
+      if(escaped)escaped=false;
+      else if(c==='\\')escaped=true;
+      else if(c==='"')inString=false;
+      continue;
+    }
+    if(c==='"' && depth){inString=true;continue;}
+    if(c==='{'){if(!depth)start=i;depth++;}
+    else if(c==='}' && depth && !--depth){
+      const raw=text.slice(start,i+1);
+      try{
+        const result=JSON.parse(raw);
+        if(result.version!==2 || typeof result.sentence!=='string' || !Array.isArray(result.entries) || !result.entries.length)continue;
+        if(expected && (normalizeText(result.sentence)!==normalizeText(expected.sentence) ||
+          result.entries.length!==expected.terms.length ||
+          result.entries.some((entry,j)=>normalizeText(entry?.term)!==normalizeText(expected.terms[j]))))continue;
+        if(result.entries.every(entry=>typeof entry?.term==='string' && Array.isArray(entry.meanings) &&
+          entry.meanings.length>=1 && entry.meanings.length<=5 && entry.meanings.every(sense=>
+            typeof sense?.definition==='string' && sense.definition.trim() &&
+            typeof sense.partOfSpeech==='string' && sense.partOfSpeech.trim() && typeof sense.ipa==='string')))return raw;
+      }catch{}
+    }
+  }
+  return '';
+}
+function completeTurn(config,node){
+  const turn=node?.closest('section[data-turn="assistant"], [data-message-author-role="assistant"], model-response, article') || node;
+  if(!turn)return false;
+  return (config.complete||[]).some(selector=>{
+    try{return !!turn.querySelector(selector);}catch{return false;}
+  });
+}
+function revealLatestTurn(config,node){
+  // Some providers defer offscreen rendering. Scroll within their own page without selecting or focusing the tab.
+  if(!document.hidden)return;
+  try{
+    const turns=document.querySelectorAll('section[data-turn="user"], [data-message-author-role="user"], user-query');
+    const latestUser=turns[turns.length-1];
+    const target=node || latestUser || chooseInput(config);
+    target?.scrollIntoView({block:'end',inline:'nearest',behavior:'instant'});
+  }catch{}
+}
+function waitForReply(config,prompt,before,input,baselineNodes,baselineLast,baselineText){
+  return new Promise((resolve,reject)=>{
+    const expected=expectedInput(prompt),started=Date.now(),until=started+180000;
+    let latest='',latestNode=null,lastChange=started,firstSeen=0,saw=false,sawBusy=false,finished=false,timer,observer,reveals=0,lastReveal=started;
+    const done=(error,value)=>{
+      if(finished)return;
+      finished=true;
+      clearTimeout(timer);
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange',check);
+      if(error)reject(error);else resolve(value);
+    };
+    function check(){
+      if(finished)return;
+      try{
+        const now=Date.now();
+        if(now>=until){done(Error(saw?'The AI response did not stabilize within three minutes.':'No new AI response was detected within three minutes.'));return;}
+        const busy=isBusy(config);
+        if(busy)sawBusy=true;
+        const current=responses(config);
+        const fresh=current.nodes.filter(node=>!baselineNodes.has(node));
+        let node=fresh.at(-1)||null;
+        if(!node){
+          const last=current.nodes.at(-1)||null;
+          const lastText=responseText(last);
+          if(last && current.nodes.length>before.nodes.length)node=last;
+          else if(last && last===baselineLast && lastText && lastText!==baselineText)node=last;
+        }
+        const value=responseText(node);
+        if(value){
+          saw=true;
+          if(!firstSeen)firstSeen=now;
+          if(value!==latest || node!==latestNode){latest=value;latestNode=node;lastChange=now;}
+          // Prefer the code block when rendered; fallback to the raw assistant text.
+          const blocks=node.querySelectorAll('pre code, pre');
+          let json='';
+          for(const block of blocks){json=matchingJson(responseText(block),expected);if(json)break;}
+          if(!json)json=matchingJson(value,expected);
+          const stable=now-lastChange>=5000 && now-firstSeen>=5000;
+          // A current-turn completion signal or observed transition out of streaming can finish
+          // directly from a DOM mutation even when background timers are throttled.
+          if(json && !busy && (completeTurn(config,node)||sawBusy||stable)){done(null,json);return;}
+        }
+        if(!saw && now-started>14000 && fieldText(input).trim()===String(prompt).trim()){
+          done(Error('The prompt is still in the AI input; automatic send did not complete.'));return;
+        }
+        if(document.hidden && reveals<3 && now-lastReveal>=8000 && now-lastChange>=8000){
+          reveals++;lastReveal=now;revealLatestTurn(config,latestNode);
+        }
+      }catch(error){done(error);}
+    }
+    function tick(){
+      check();
+      if(!finished)timer=setTimeout(tick,550);
+    }
+    // Unlike a polling-only loop, MutationObserver wakes immediately when the provider
+    // streams text, changes the stop button, or mounts a completed response.
+    observer=new MutationObserver(check);
+    observer.observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,
+      attributeFilter:['disabled','aria-disabled','aria-label','aria-hidden','data-testid','hidden','class','style']});
+    document.addEventListener('visibilitychange',check);
+    tick();
+  });
 }
 function chooseInput(config) { return nodesFor(config,'input').nodes.at(-1) || null; }
 function chooseSend(config,input) {
@@ -109,7 +231,6 @@ function chooseSend(config,input) {
 function isBusy(config) {
   return nodesFor(config,'stop').nodes.some(el=>!el.disabled&&el.getAttribute('aria-disabled')!=='true');
 }
-function isComplete(config) { return nodesFor(config,'complete').nodes.length>0; }
 function fieldText(el) {
   if(el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement)return el.value;
   return String(el?.innerText || el?.textContent || '').replace(/\u00a0/g,' ');
@@ -169,35 +290,7 @@ async function perform(prompt) {
     if(button.disabled||button.getAttribute('aria-disabled')==='true')throw Error('The AI site did not enable its send button.');
 
     button.click();
-    const started=Date.now(),until=started+180000;
-    let latest='',lastChange=Date.now(),firstSeen=0,saw=false;
-
-    while(Date.now()<until){
-      await sleep(550);
-      const current=responses(config);
-      const fresh=current.nodes.filter(node=>!baselineNodes.has(node));
-      let node=fresh.at(-1) || null;
-
-      if(!node){
-        const last=current.nodes.at(-1) || null;
-        const lastText=responseText(last);
-        if(last && current.nodes.length>before.nodes.length) node=last;
-        else if(last && last===baselineLast && lastText && lastText!==baselineText) node=last;
-      }
-
-      const value=responseText(node);
-      if(value){
-        saw=true;
-        if(!firstSeen)firstSeen=Date.now();
-        if(value!==latest){latest=value;lastChange=Date.now();}
-        const stable=Date.now()-lastChange>=5000 && Date.now()-firstSeen>=5000;
-        if(stable && (isComplete(config)||!isBusy(config))) return latest;
-      }
-
-      if(!saw && Date.now()-started>14000 && fieldText(input).trim()===String(prompt).trim())
-        throw Error('The prompt is still in the AI input; automatic send did not complete.');
-    }
-    throw Error(saw?'The AI response did not stabilize within three minutes.':'No new AI response was detected within three minutes.');
+    return await waitForReply(config,prompt,before,input,baselineNodes,baselineLast,baselineText);
   } finally { active=false; }
 }
 
