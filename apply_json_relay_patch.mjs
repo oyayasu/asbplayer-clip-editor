@@ -430,3 +430,17 @@ for (const f of ['extension/src/controllers/anki-ui-controller.ts','extension/sr
 }
 
 console.log('PASS: ASB JSON relay integrated into background, public assets and Chromium manifest.');
+
+{
+ // Use the actual Stremio player model and preserve working subtitle URLs.
+ fs.copyFileSync('StremioPage.ts',path.join(root,'extension/src/entrypoints/stremio-page.ts'));
+ const f='extension/src/controllers/video-data-sync-controller.ts';
+ let s=read(f);
+ s=replace(s,"    private async _subtitlesForUrl(","    private async _fetchStremioSubtitle(url: string): Promise<Response> {\n        for (let attempt = 0; ; attempt++) {\n            try {\n                const response = await fetch(url, { cache: 'no-store' });\n                if (![408, 429, 500, 502, 503, 504].includes(response.status) || attempt >= 2) return response;\n                await response.body?.cancel().catch(() => undefined);\n            } catch (error) {\n                if (attempt >= 2) throw error;\n            }\n            await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt));\n        }\n    }\n\n    private async _subtitlesForUrl(",'Stremio subtitle reliability 1');
+ s=replace(s,"            const response = await fetch(url)\n","            const response = await (this._domain === 'web.stremio.com' && sourceKind === 'remote' ? this._fetchStremioSubtitle(url) : fetch(url))\n",'Stremio subtitle reliability 2');
+ s=replace(s,"                    await this._reportError(error.message);\n                    return undefined;\n                })","                    if (this._domain === 'web.stremio.com' && sourceKind === 'remote') throw error;\n                    await this._reportError(error.message);\n                    return undefined;\n                })",'Stremio subtitle reliability 3');
+ s=replace(s,"                throw new Error(`Subtitle Retrieval failed with Status ${response.status}/${response.statusText}...`);","                throw new Error(this._domain === 'web.stremio.com'\n                    ? `Could not download subtitle \"${name}\" (HTTP ${response.status}). Try again or select another subtitle variant in Stremio.`\n                    : `Subtitle Retrieval failed with Status ${response.status}/${response.statusText}...`);",'Stremio subtitle reliability 4');
+ s=replace(s,"        if (!arrayEquals(previousSubtitleIds, subtitleIds)) {","        if (data.subtitles === undefined) return true;\n        const stremioChanged = this._domain === 'web.stremio.com' && JSON.stringify(previousData.subtitles) !== JSON.stringify(data.subtitles);\n        if (stremioChanged || !arrayEquals(previousSubtitleIds, subtitleIds)) {",'Stremio subtitle reliability 5');
+ s=replace(s,"        const previousData = this._syncedData;\n        this._syncedData = data;","        const previousData = this._syncedData;\n        if (this._domain === 'web.stremio.com' && this.pickerVisible && previousData?.subtitles && data.subtitles) {\n            this._syncedData = data;\n            if (JSON.stringify(previousData.subtitles) !== JSON.stringify(data.subtitles)) {\n                this._frame.clientIfLoaded?.updateState({ subtitles: data.subtitles, suggestedName: data.basename, isLoading: false, error: data.error ?? '' });\n            }\n            return;\n        }\n        this._syncedData = data;",'Stremio subtitle reliability 6');
+ write(f,s);
+}
