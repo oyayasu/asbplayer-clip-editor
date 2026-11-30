@@ -1,0 +1,391 @@
+name: Publish Automatic extension releases
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-automatic-releases.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-automatic-releases
+  cancel-in-progress: false
+
+jobs:
+  build-previous:
+    name: Build automatic-v1.0.0 (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: chromium
+            ref: '70b0b56054da4a8c59f8a211094ec918074f6449'
+            command: build
+            output: chrome-mv3
+          - browser: firefox
+            ref: '8f427187a9b75ec240a9ba7a2a2ad28131bf4157'
+            command: build:firefox
+            output: firefox-mv2
+    steps:
+      - name: Obter projeto personalizado
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+
+      - name: Baixar código-fonte original
+        uses: actions/checkout@v4
+        with:
+          repository: asbplayer/asbplayer
+          ref: 2ccb722a88776958788b6b049a9e90bc675c0504
+          path: asbplayer
+          persist-credentials: false
+
+      - name: Instalar pnpm correto
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.27.0
+
+      - name: Instalar Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+          cache: pnpm
+          cache-dependency-path: asbplayer/pnpm-lock.yaml
+
+      - name: Aplicar modificações
+        run: node apply_patch.mjs asbplayer
+
+      - name: Instalar o modelo e os dicionários automáticos
+        run: node apply_fluency_patch.mjs asbplayer
+
+      - name: Aplicar editor de múltiplas expressões
+        run: node apply_multi_patch.mjs asbplayer
+
+      - name: Aplicar consultas de dicionários em background
+        run: node apply_lookup_patch.mjs asbplayer
+
+      - name: Testar as consultas de dicionário
+        run: node tests/check-background-lookup.mjs asbplayer
+
+      - name: Integrar consultas pela ponte do Anki
+        run: node apply_bridge_patch.mjs asbplayer
+
+      - name: Testar a ponte de consultas
+        run: node tests/check-iframe-lookup.mjs asbplayer
+
+      - name: Instalar dicionários online com fallback
+        run: node apply_remote_patch.mjs asbplayer
+
+      - name: Testar ida e volta das definições pela ponte do navegador
+        run: node --experimental-strip-types tests/check-lookup-bridge.mts
+
+      - name: Verificar ausência de glossário local e fallback
+        run: node tests/check-remote-only.mjs asbplayer
+
+      - name: Testar entrada livre sem glossário
+        run: node tests/check-arbitrary-terms.mjs asbplayer
+
+      - name: Aplicar novo editor Definition
+        run: node apply_clean_patch.mjs asbplayer
+
+      - name: Validar parser WiktApi legado sem consultas online
+        run: node --experimental-strip-types tests/check-wiktapi.mts
+
+      - name: Verificar modelo ilimitado e dados dos cartões
+        run: node --experimental-strip-types tests/check-unlimited.mts
+
+      - name: Testar integração STANDS4 Phrases sem credenciais reais
+        run: node --experimental-strip-types tests/check-stands4.mts
+
+      - name: Validar seleção por dicionário e prioridade de pesquisa
+        run: node tests/check-dictionary-selection.mjs asbplayer
+
+      - name: Verificar layout, modelos e controle de áudio
+        run: node tests/check-clean-editor.mjs asbplayer
+
+      - name: Testar integração AnkiConnect
+        run: node tests/check-anki-connect.mjs asbplayer
+
+      - name: Testar campos do modelo multi-expressões
+        run: node tests/check-multi-card.mjs asbplayer
+
+      - name: Instalar dicionário manual por prompt e JSON (sem API)
+        run: node apply_manual_ai_patch.mjs asbplayer
+
+      - name: Testar JSON manual original antes da automação
+        run: node --experimental-strip-types tests/check-manual-ai.mts asbplayer
+
+      - name: Integrar automação do Tab Relay
+        run: node apply_json_relay_patch.mjs asbplayer
+
+      - name: Verificar relay através do iframe do editor
+        run: node --experimental-strip-types tests/check-json-relay.mts asbplayer
+
+      - name: Instalar dependências
+        working-directory: asbplayer
+        run: pnpm install --frozen-lockfile
+
+      - name: Conferir TypeScript
+        working-directory: asbplayer
+        run: pnpm --filter @project/extension run compile
+
+      - name: Compilar extensão
+        working-directory: asbplayer
+        run: pnpm --filter @project/extension run ${{ matrix.command }}
+
+      - name: Validar manifesto
+        run: test -s asbplayer/extension/.output/${{ matrix.output }}/manifest.json
+
+      - name: Package extension ZIP
+        working-directory: asbplayer/extension/.output/${{ matrix.output }}
+        run: zip -qr "$RUNNER_TEMP/asbplayer-automatic-v1.0.0-${{ matrix.browser }}.zip" .
+
+      - name: Upload packaged extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: automatic-v1.0.0-${{ matrix.browser }}
+          path: ${{ runner.temp }}/asbplayer-automatic-v1.0.0-${{ matrix.browser }}.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  release-previous:
+    name: Publish automatic-v1.0.0
+    needs: build-previous
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download compiled ZIPs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: 'automatic-v1.0.0-*'
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -s release-assets/asbplayer-automatic-v1.0.0-chromium.zip
+          test -s release-assets/asbplayer-automatic-v1.0.0-firefox.zip
+          unzip -tq release-assets/asbplayer-automatic-v1.0.0-chromium.zip
+          unzip -tq release-assets/asbplayer-automatic-v1.0.0-firefox.zip
+          if gh release view 'automatic-v1.0.0' >/dev/null 2>&1; then
+            echo 'Release already exists; leaving it unchanged.'
+            exit 0
+          fi
+          cat > release-notes.md <<'EOF'
+          Versão anterior da extensão, com os modos Manual e Automatic e definições em inglês.
+
+          ## Downloads e instalação
+
+          - **Brave / Chrome:** baixe o ZIP chromium, extraia, abra brave://extensions ou chrome://extensions, ative o modo de desenvolvedor e carregue a pasta sem compactação.
+          - **Firefox:** baixe o ZIP firefox. Como esta compilação não é assinada pela Mozilla, use about:debugging > This Firefox > Load Temporary Add-on, selecione o manifest.json da pasta extraída. A instalação temporária termina ao reiniciar o Firefox.
+
+          ## Código-fonte
+          - Chromium: 70b0b56054da4a8c59f8a211094ec918074f6449
+          - Firefox: 8f427187a9b75ec240a9ba7a2a2ad28131bf4157
+
+          Projeto derivado do asbplayer (AGPL-3.0-or-later). Não é um lançamento da extensão upstream nem uma publicação nas lojas de extensões.
+          EOF
+          gh release create 'automatic-v1.0.0' release-assets/*.zip \
+            --target '70b0b56054da4a8c59f8a211094ec918074f6449' \
+            --title 'v1.0.0 — Automatic AI (English)' \
+            --notes-file release-notes.md \
+            --latest=false
+
+  build-current:
+    name: Build automatic-v1.1.0 (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: chromium
+            ref: '57cf9cd0e045a526ec4864960e4c61c41990935b'
+            command: build
+            output: chrome-mv3
+          - browser: firefox
+            ref: '5b1998640c33abac51b27c5802b7ea7460218223'
+            command: build:firefox
+            output: firefox-mv2
+    steps:
+      - name: Obter projeto personalizado
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+
+      - name: Baixar código-fonte original
+        uses: actions/checkout@v4
+        with:
+          repository: asbplayer/asbplayer
+          ref: 2ccb722a88776958788b6b049a9e90bc675c0504
+          path: asbplayer
+          persist-credentials: false
+
+      - name: Instalar pnpm correto
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.27.0
+
+      - name: Instalar Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.1'
+          cache: pnpm
+          cache-dependency-path: asbplayer/pnpm-lock.yaml
+
+      - name: Aplicar modificações
+        run: node apply_patch.mjs asbplayer
+
+      - name: Instalar o modelo e os dicionários automáticos
+        run: node apply_fluency_patch.mjs asbplayer
+
+      - name: Aplicar editor de múltiplas expressões
+        run: node apply_multi_patch.mjs asbplayer
+
+      - name: Aplicar consultas de dicionários em background
+        run: node apply_lookup_patch.mjs asbplayer
+
+      - name: Testar as consultas de dicionário
+        run: node tests/check-background-lookup.mjs asbplayer
+
+      - name: Integrar consultas pela ponte do Anki
+        run: node apply_bridge_patch.mjs asbplayer
+
+      - name: Testar a ponte de consultas
+        run: node tests/check-iframe-lookup.mjs asbplayer
+
+      - name: Instalar dicionários online com fallback
+        run: node apply_remote_patch.mjs asbplayer
+
+      - name: Testar ida e volta das definições pela ponte do navegador
+        run: node --experimental-strip-types tests/check-lookup-bridge.mts
+
+      - name: Verificar ausência de glossário local e fallback
+        run: node tests/check-remote-only.mjs asbplayer
+
+      - name: Testar entrada livre sem glossário
+        run: node tests/check-arbitrary-terms.mjs asbplayer
+
+      - name: Aplicar novo editor Definition
+        run: node apply_clean_patch.mjs asbplayer
+
+      - name: Validar parser WiktApi legado sem consultas online
+        run: node --experimental-strip-types tests/check-wiktapi.mts
+
+      - name: Verificar modelo ilimitado e dados dos cartões
+        run: node --experimental-strip-types tests/check-unlimited.mts
+
+      - name: Testar integração STANDS4 Phrases sem credenciais reais
+        run: node --experimental-strip-types tests/check-stands4.mts
+
+      - name: Validar seleção por dicionário e prioridade de pesquisa
+        run: node tests/check-dictionary-selection.mjs asbplayer
+
+      - name: Verificar layout, modelos e controle de áudio
+        run: node tests/check-clean-editor.mjs asbplayer
+
+      - name: Testar integração AnkiConnect
+        run: node tests/check-anki-connect.mjs asbplayer
+
+      - name: Testar campos do modelo multi-expressões
+        run: node tests/check-multi-card.mjs asbplayer
+
+      - name: Instalar dicionário manual por prompt e JSON (sem API)
+        run: node apply_manual_ai_patch.mjs asbplayer
+
+      - name: Testar JSON manual original antes da automação
+        run: node --experimental-strip-types tests/check-manual-ai.mts asbplayer
+
+      - name: Integrar automação do Tab Relay
+        run: node apply_json_relay_patch.mjs asbplayer
+
+      - name: Verificar relay através do iframe do editor
+        run: node --experimental-strip-types tests/check-json-relay.mts asbplayer
+
+      - name: Instalar dependências
+        working-directory: asbplayer
+        run: pnpm install --frozen-lockfile
+
+      - name: Conferir TypeScript
+        working-directory: asbplayer
+        run: pnpm --filter @project/extension run compile
+
+      - name: Compilar extensão
+        working-directory: asbplayer
+        run: pnpm --filter @project/extension run ${{ matrix.command }}
+
+      - name: Validar manifesto
+        run: test -s asbplayer/extension/.output/${{ matrix.output }}/manifest.json
+
+      - name: Package extension ZIP
+        working-directory: asbplayer/extension/.output/${{ matrix.output }}
+        run: zip -qr "$RUNNER_TEMP/asbplayer-automatic-v1.1.0-${{ matrix.browser }}.zip" .
+
+      - name: Upload packaged extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: automatic-v1.1.0-${{ matrix.browser }}
+          path: ${{ runner.temp }}/asbplayer-automatic-v1.1.0-${{ matrix.browser }}.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  release-current:
+    name: Publish automatic-v1.1.0
+    needs: build-current
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download compiled ZIPs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: 'automatic-v1.1.0-*'
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -s release-assets/asbplayer-automatic-v1.1.0-chromium.zip
+          test -s release-assets/asbplayer-automatic-v1.1.0-firefox.zip
+          unzip -tq release-assets/asbplayer-automatic-v1.1.0-chromium.zip
+          unzip -tq release-assets/asbplayer-automatic-v1.1.0-firefox.zip
+          if gh release view 'automatic-v1.1.0' >/dev/null 2>&1; then
+            echo 'Release already exists; leaving it unchanged.'
+            exit 0
+          fi
+          cat > release-notes.md <<'EOF'
+          Adiciona o seletor Português (BR) / English (US) aos modos Manual e Automatic, com preferência persistente. Mantém a estrutura JSON v2 e a integração com Anki.
+
+          ## Downloads e instalação
+
+          - **Brave / Chrome:** baixe o ZIP chromium, extraia, abra brave://extensions ou chrome://extensions, ative o modo de desenvolvedor e carregue a pasta sem compactação.
+          - **Firefox:** baixe o ZIP firefox. Como esta compilação não é assinada pela Mozilla, use about:debugging > This Firefox > Load Temporary Add-on, selecione o manifest.json da pasta extraída. A instalação temporária termina ao reiniciar o Firefox.
+
+          ## Código-fonte
+          - Chromium: 57cf9cd0e045a526ec4864960e4c61c41990935b
+          - Firefox: 5b1998640c33abac51b27c5802b7ea7460218223
+
+          Projeto derivado do asbplayer (AGPL-3.0-or-later). Não é um lançamento da extensão upstream nem uma publicação nas lojas de extensões.
+          EOF
+          gh release create 'automatic-v1.1.0' release-assets/*.zip \
+            --target '57cf9cd0e045a526ec4864960e4c61c41990935b' \
+            --title 'v1.1.0 — Automatic AI (PT-BR / EN-US)' \
+            --notes-file release-notes.md \
+            --latest=true
+
