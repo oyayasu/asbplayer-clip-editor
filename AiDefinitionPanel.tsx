@@ -10,7 +10,7 @@ import Select from '@mui/material/Select';
 import MenuItem from '@mui/material/MenuItem';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import type { VocabularyEntry } from './CleanVocabularyData';
-import { buildAIPrompt, parseAIResult, mergeAIResult, type AIResult, type AIMeaning } from './AiPrompt';
+import { buildAIPrompt, parseAIResult, mergeAIResult, type AIResult, type AIMeaning, type CardExplanationLanguage } from './AiPrompt';
 
 interface Props {
   sentence: string;
@@ -33,6 +33,10 @@ export default function AiDefinitionPanel({ sentence, entries, request, onEntrie
     try { return localStorage.getItem('asb-json-relay-mode') === 'automatic' ? 'automatic' : 'manual'; }
     catch { return 'manual'; }
   });
+  const [cardLanguage, setCardLanguage] = useState<CardExplanationLanguage>(() => {
+    try { return localStorage.getItem('asb-json-definition-language') === 'en-US' ? 'en-US' : 'pt-BR'; }
+    catch { return 'pt-BR'; }
+  });
   const currentRequest = useRef('');
   const busy = useRef(false);
   const mounted = useRef(true);
@@ -44,9 +48,9 @@ export default function AiDefinitionPanel({ sentence, entries, request, onEntrie
   const termsKey = entries.map(entry => entry.term.trim()).filter(Boolean).join('\u001f');
   const signature = normalize(sentence) + '\u001e' + termsKey;
   const prompt = useMemo(() => {
-    try { return buildAIPrompt(sentence, entries); }
+    try { return buildAIPrompt(sentence, entries, cardLanguage); }
     catch { return ''; }
-  }, [sentence, termsKey]);
+  }, [sentence, termsKey, cardLanguage]);
   const activeEntries = entries.filter(entry => entry.term.trim());
   const available = imported?.signature === signature ? imported.result : null;
 
@@ -82,13 +86,14 @@ export default function AiDefinitionPanel({ sentence, entries, request, onEntrie
 
 
   // A response is only allowed to update the exact provider + subtitle + term snapshot that requested it.
-  const requestKey = provider + '\\u001d' + signature;
+  const requestKey = cardLanguage + '\u001d' + provider + '\\u001d' + signature;
   useEffect(() => {
     try {
       localStorage.setItem('asb-json-relay-mode', mode);
       localStorage.setItem('asb-json-relay-provider', provider);
+      localStorage.setItem('asb-json-definition-language', cardLanguage);
     } catch { /* storage disabled */ }
-  }, [mode, provider]);
+  }, [mode, provider, cardLanguage]);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; currentRequest.current = ''; };
@@ -119,7 +124,7 @@ export default function AiDefinitionPanel({ sentence, entries, request, onEntrie
         setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       busy.current = false;
-      if (mounted.current && currentRequest.current === key) setWorking(false);
+      if (mounted.current) setWorking(false);
     }
   };
 
@@ -172,6 +177,21 @@ export default function AiDefinitionPanel({ sentence, entries, request, onEntrie
         onClick={() => setMode('manual')} sx={{textTransform:'none'}}>Manual</Button>
       <Button type="button" size="small" variant={mode === 'automatic' ? 'contained' : 'outlined'}
         onClick={() => setMode('automatic')} sx={{textTransform:'none'}}>Automatic</Button>
+      <FormControl size="small" sx={{ml:2,minWidth:145}} disabled={working}>
+        <InputLabel id="json-definition-language">Definitions</InputLabel>
+        <Select labelId="json-definition-language" label="Definitions" value={cardLanguage}
+          onChange={event => {
+            setCardLanguage(event.target.value as CardExplanationLanguage);
+            currentRequest.current = '';
+            setImported(null);
+            setResponse('');
+            setError('');
+            setMessage('');
+          }}>
+          <MenuItem value="pt-BR">Português (BR)</MenuItem>
+          <MenuItem value="en-US">English (US)</MenuItem>
+        </Select>
+      </FormControl>
     </Box>
     {mode === 'automatic' ? (
       <Box sx={{display:'flex',alignItems:'center',gap:1,flexWrap:'wrap'}}>
@@ -254,7 +274,7 @@ export default function AiDefinitionPanel({ sentence, entries, request, onEntrie
             <TextField label="IPA (American English, if available)" size="small" fullWidth value={entry.ipa}
               onChange={event => changeField(index, 'ipa', event.target.value)}/>
           </Box>
-          <TextField label="Definition (English)" fullWidth multiline minRows={2} maxRows={4}
+          <TextField label="Definition" fullWidth multiline minRows={2} maxRows={4}
             size="small" value={entry.definition}
             onChange={event => changeField(index, 'definition', event.target.value)}/>
         </>}
