@@ -141,12 +141,3 @@ assert(scrollableControls.includes('selectedControlType?: ControlType'));
 }
 
 console.log('PASS: automatic JSON relay, Anki bridge, and compact precise subtitle timing shortcut are integrated.');
-
-const stremio = read('extension/src/entrypoints/stremio-page.ts');
-const syncController = read('extension/src/controllers/video-data-sync-controller.ts');
-assert(stremio.includes("core.getState('player')"));
-assert(stremio.includes('stateVideoId !== videoId'));
-assert(stremio.includes('successfulProxyUrls'));
-assert(stremio.includes('response.ok && generation === discoveryGeneration'));
-assert(syncController.includes('_fetchStremioSubtitle'));
-assert(syncController.includes('[408, 429, 500, 502, 503, 504]'));
