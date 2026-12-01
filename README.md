@@ -61,3 +61,17 @@ The pipeline checks out the pinned upstream asbplayer source, applies the existi
 **Scope:** legacy asbplayer note types may retain their former dictionary integrations; the Clean Unlimited model's definitions use **only** the copy/paste process described here.
 
 This project is based on [asbplayer](https://github.com/asbplayer/asbplayer), licensed under AGPL-3.0-or-later. Not affiliated with the upstream project.
+
+## Stremio subtitles
+
+The picker keeps the last successfully loaded selection for the current playback. It shows provider names and distinguishes variants in the same language. Where Stremio supplies a unique track ID, the picker can follow changes to the URL or provider label. A URL-only track whose source changes without a shared identifier may need to be selected again. Local imports are kept for the current episode.
+
+For external tracks, Stremio Web passes the active streaming server to its video engine. For supported text formats that engine constructs `/subtitles.vtt?from=…` with the complete source URL and keeps the original URL as a fallback. A failed conversion may still have a usable original. A failure of both routes is reported once with the slot number and both outcomes.
+
+### Embedded tracks
+
+In Stremio Web, external subtitles come from the player model. Embedded entries come from the video implementation's separate `subtitlesTracks` list. The HTML player can expose native text tracks or HLS renditions. A browser's current cue list has no marker proving that the whole episode has loaded. The streaming server can probe media and serve subtitle renditions without the extension downloading the whole video. Some ASS/SSA extraction requests explicitly cover only a time window. A probe, track ID, segment or window does not establish the full cue timeline.
+
+This release keeps upstream's HLS segment exclusion. It does not import embedded tracks. A segmented implementation would need a complete VOD playlist, the correct rendition, all segments, media-time mapping across discontinuities, boundary deduplication and seek checks against real playback. The embedded English track for *The Pressure* (S01E09) has not been verified.
+
+Implementation references: [Stremio subtitle selection](https://github.com/Stremio/stremio-web/blob/51ae1eb7859a334bb73a71d4aba69eefd9362abe/src/routes/Player/useSubtitles.ts), [HTML video tracks](https://github.com/Stremio/stremio-video/blob/4ae22932bd506a9fe512289e41ceb5935405e9c4/src/HTMLVideo/HTMLVideo.js), [streaming server](https://github.com/Stremio/stremio-video/blob/4ae22932bd506a9fe512289e41ceb5935405e9c4/src/withStreamingServer/withStreamingServer.js), [windowed ASS retrieval](https://github.com/Stremio/stremio-video/blob/4ae22932bd506a9fe512289e41ceb5935405e9c4/src/withHTMLSubtitles/withHTMLSubtitles.js).
