@@ -55,8 +55,32 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     frame.get_by_role('button',name='Apply JSON').click()
     expect(frame.get_by_label('Natural translation')).to_have_value(data['translation'])
     expect(frame.get_by_label('Contextual meaning')).to_have_value('movie')
-    frame.get_by_label('Furigana',exact=True).first.select_option('off')
+    frame.locator('select').filter(has=frame.locator('option[value="off"]')).select_option('off')
     expect(frame.locator('ruby')).to_have_count(0)
     assert service({'op':'prefs'})['prefs']['definition']=='en-US'
     print('PASS installed Chromium extension: offline dictionary, Anki iframe, ruby, preferences, Japanese JSON import.')
+
+    # A synthetic video exercises the real video binding and subtitle overlay.
+    import subprocess
+    video_file=Path(profile)/'fixture.webm'
+    subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=black:s=640x360:r=4',
+        '-t','4','-c:v','libvpx','-an',str(video_file)],check=True)
+    video_page=ctx.new_page()
+    video_page.route('https://example.net/**',lambda r:r.fulfill(path=video_file,content_type='video/webm')
+        if r.request.url.endswith('.webm') else r.fulfill(content_type='text/html',
+        body='<html><body><video width="640" height="360" autoplay muted playsinline loop src="/fixture.webm"></video></body></html>'))
+    video_page.goto('https://example.net/')
+    prefs=service({'op':'prefs'})['prefs']
+    service({'op':'save','prefs':{**prefs,'mode':'full','size':65}})
+    subtitle={'text':'食べる','start':0,'end':10000,'originalStart':0,'originalEnd':10000,'track':0}
+    def video_command(command):
+        return worker.evaluate("""async (message)=>{const [t]=await chrome.tabs.query({url:'https://example.net/*'});
+            try{return await chrome.tabs.sendMessage(t.id,{sender:'asbplayer-extension-to-video',src:'https://example.net/fixture.webm',message})}catch{return null}}""",command)
+    for attempt in range(30):
+        if video_command({'command':'request-subtitles'}) is not None: break
+        video_page.wait_for_timeout(250)
+    video_command({'command':'subtitles','value':[subtitle],'names':['fixture.srt']})
+    expect(video_page.locator('ruby rt').filter(has_text='たべる').first).to_be_visible(timeout=20000)
+    assert video_command({'command':'request-subtitles'})['subtitles'][0]['text']=='食べる'
+    print('PASS real video playback overlay and unmodified raw cue.')
     ctx.close()
