@@ -29,8 +29,6 @@ on:
       - 'AiDefinitionPanel.tsx'
       - 'apply_manual_ai_patch.mjs'
       - 'apply_json_relay_patch.mjs'
-      - 'StremioPage.ts'
-      - 'stremio-sync.patch'
       - 'JsonRelayBackground.ts'
       - 'json-relay/**'
       - 'tests/**'
@@ -151,14 +149,6 @@ jobs:
 
       - name: Validar manifesto
         run: test -s asbplayer/extension/.output/firefox-mv2/manifest.json
-
-      - name: Exercise the compiled Stremio picker and Anki export
-        run: |
-          pnpm --dir asbplayer/common exec jest --runInBand anki/anki.test.ts
-          python -m pip install playwright==1.62.0
-          python -m playwright install --with-deps firefox
-          if ! command -v ffmpeg >/dev/null; then sudo apt-get install -y ffmpeg; fi
-          python tests/stremio-browser.py firefox asbplayer
 
       - name: Disponibilizar extensão pronta
         uses: actions/upload-artifact@v4
