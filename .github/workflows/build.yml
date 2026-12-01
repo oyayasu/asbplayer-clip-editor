@@ -31,6 +31,7 @@ on:
       - 'apply_json_relay_patch.mjs'
       - 'JsonRelayBackground.ts'
       - 'json-relay/**'
+      - 'jp/**'
       - 'tests/**'
       - '.github/workflows/build.yml'
 
@@ -135,9 +136,19 @@ jobs:
       - name: Verificar relay através do iframe do editor
         run: node --experimental-strip-types tests/check-json-relay.mts asbplayer
 
+      - name: Install offline Japanese dictionary and editor
+        run: |
+          npm ci --prefix jp --ignore-scripts
+          node jp/install.mjs asbplayer
+          node jp/check-dictionary.mjs asbplayer
+
       - name: Instalar dependências
         working-directory: asbplayer
         run: pnpm install --frozen-lockfile
+
+      - name: Test Japanese study and Anki exports
+        working-directory: asbplayer/common
+        run: pnpm test --runInBand components/japanese/Study.test.ts anki/anki.test.ts
 
       - name: Conferir TypeScript
         working-directory: asbplayer
