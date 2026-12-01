@@ -63,7 +63,7 @@ def launch(pw, engine, upstream, tmp):
     return context
 
 
-def exercise(context, tmp):
+def exercise(context, tmp, engine):
     movie = tmp / "video.webm"
     subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=s=640x360:r=2",
                     "-t", "20", "-c:v", "libvpx", "-b:v", "24k", str(movie)], check=True)
@@ -90,9 +90,21 @@ def exercise(context, tmp):
     def serve(route):
         url = urlparse(route.request.url)
         if url.path == "/":
-            return route.fulfill(body=HTML.replace("PORT", str(server.server_port)), content_type="text/html;charset=utf-8")
+            host = ORIGIN if engine == "chromium" else f"http://127.0.0.1:{server.server_port}"
+            return route.fulfill(body=HTML.replace("http://127.0.0.1:PORT", host), content_type="text/html;charset=utf-8")
         if url.path == "/video.webm":
             return route.fulfill(path=movie, content_type="video/webm")
+        if engine == "chromium" and url.path.endswith((".srt", ".vtt")):
+            # Keep the fixture same-origin; CI has no user-granted local network permission.
+            from http.client import HTTPConnection
+            conn = HTTPConnection("127.0.0.1", server.server_port)
+            try:
+                conn.request("GET", url.path + "?" + url.query)
+                response = conn.getresponse()
+                return route.fulfill(status=response.status, body=response.read(),
+                                     content_type=response.getheader("Content-Type"))
+            finally:
+                conn.close()
         return route.fulfill(status=404, body="")
 
     context.route(ORIGIN + "/**", serve)
@@ -208,7 +220,7 @@ if __name__ == "__main__":
         tmp = Path(directory)
         context = launch(playwright, sys.argv[1], Path(sys.argv[2]).resolve(), tmp)
         try:
-            exercise(context, tmp)
+            exercise(context, tmp, sys.argv[1])
             print("PASS: compiled extension picker, retrieval, playback timeline and navigation")
         finally:
             context.close()
