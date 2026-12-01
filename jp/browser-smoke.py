@@ -23,16 +23,25 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     assert ''.join(t['text'] for t in tokens[1])==sentence
     ctx.set_offline(False)
     page=ctx.new_page()
+    page.on('pageerror',lambda e:print('Frame error:',str(e)[:600],flush=True))
+    page.on('console',lambda m:print('Browser:',m.text[:500],flush=True) if m.type in ('error','warning') else None)
     page.route('https://example.org/**',lambda r:r.fulfill(content_type='text/html',body='<html><body>Japanese study fixture</body></html>'))
     page.goto('https://example.org/')
     msg = {'sender':'asbplayer-extension-to-video','message':{'command':'show-anki-ui','subtitleFileName':'sample.srt','word':'映画','text':sentence,
         'subtitle':{'text':sentence,'start':10,'end':2000,'originalStart':10,'originalEnd':2000,'track':0},'surroundingSubtitles':[]}}
-    for attempt in range(15):
-        sent=worker.evaluate("""async (m)=>{const [t]=await chrome.tabs.query({url:'https://example.org/*'});
-            try{await chrome.tabs.sendMessage(t.id,m);return true;}catch{return false;}}""",msg)
-        if sent: break
+    msg['message']['surroundingSubtitles']=[msg['message']['subtitle']]
+    for attempt in range(10):
+        worker.evaluate("""async (m)=>{const [t]=await chrome.tabs.query({url:'https://example.org/*'});
+            try{await chrome.tabs.sendMessage(t.id,m);}catch{}}""",msg)
+        page.wait_for_timeout(700)
+        if page.locator('iframe.asbplayer-ui-frame').count(): break
+    for attempt in range(40):
+        frame=next((f for f in page.frames if f!=page.main_frame and f.get_by_label('Study language').count()),None)
+        if frame: break
         page.wait_for_timeout(250)
-    frame=page.frame_locator('iframe').first
+    if frame is None:
+        print([(f.url,f.title(),f.locator('body').inner_text()[:400]) for f in page.frames],flush=True)
+        raise AssertionError('Japanese editor did not mount')
     study=frame.get_by_label('Study language')
     expect(study).to_be_enabled(timeout=20000)
     study.select_option('Japanese')
