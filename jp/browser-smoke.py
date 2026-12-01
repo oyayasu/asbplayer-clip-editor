@@ -61,10 +61,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     print('PASS installed Chromium extension: offline dictionary, Anki iframe, ruby, preferences, Japanese JSON import.')
 
     # A synthetic video exercises the real video binding and subtitle overlay.
-    import subprocess
+    from base64 import b64decode
     video_file=Path(profile)/'fixture.webm'
-    subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=black:s=640x360:r=4',
-        '-t','4','-c:v','libvpx','-an',str(video_file)],check=True)
+    video_file.write_bytes(b64decode(Path(__file__).with_name('fixture.webm.b64').read_bytes()))
     video_page=ctx.new_page()
     video_page.route('https://example.net/**',lambda r:r.fulfill(path=video_file,content_type='video/webm')
         if r.request.url.endswith('.webm') else r.fulfill(content_type='text/html',
