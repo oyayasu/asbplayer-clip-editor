@@ -1,0 +1,15 @@
+name: Remove superseded automatic releases
+on:
+  push:
+    branches: [maintenance/prune-automatic-releases]
+permissions:
+  contents: write
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete automatic-v1.1.2 --yes -R "$GITHUB_REPOSITORY"
+          gh release delete automatic-v1.1.1 --yes -R "$GITHUB_REPOSITORY"
