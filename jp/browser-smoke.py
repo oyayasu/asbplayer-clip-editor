@@ -153,18 +153,36 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     # Scroll both the dialog and the nested review surface before dispatching a physical tap.
     hint.scroll_into_view_if_needed()
     expect(hint).to_be_in_viewport()
-    hint.evaluate('''node => {
-        window.touchLog = [];
-        for (const event of ['pointerdown','touchstart','pointerup','touchend','click','toggle'])
-            document.addEventListener(event, e=>window.touchLog.push([event,e.target.tagName]), true);
-    }''')
-    hint.tap(position={'x':12,'y':10})
+    page.bring_to_front()
+    def tap_hint():
+        if 'firefox' in root.name:
+            hint.tap()
+            return
+        # CDP receives touchStart/touchEnd separately, as on a real touchscreen.
+        # Give Chromium a compositor frame between contact and release.
+        box=hint.bounding_box()
+        x,y=box['x']+12,box['y']+box['height']/2
+        session=ctx.new_cdp_session(page)
+        try:
+            session.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
+            page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+            session.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+        finally:
+            session.detach()
+    for doc in [page,frame,frame.locator('iframe[title="Japanese card preview"]').element_handle().content_frame()]:
+        doc.evaluate('''() => {
+            window.touchLog = [];
+            for (const event of ['pointerdown','touchstart','pointerup','touchend','click','toggle'])
+                document.addEventListener(event, e=>window.touchLog.push([event,e.target.tagName,e.target.className]), true);
+        }''')
+    tap_hint()
     try:
         expect(card.get_by_text(data['production']['target'],exact=True)).to_be_visible()
     except AssertionError:
-        print('Production hint touch:',hint.bounding_box(),hint.evaluate('node=>[node.parentElement.open,window.touchLog]'),flush=True)
+        print('Touch delivery to page/editor/card:',page.evaluate('window.touchLog'),frame.evaluate('window.touchLog'),
+              hint.evaluate('node=>[node.parentElement.open,window.touchLog]'),flush=True)
         raise
-    hint.tap(position={'x':12,'y':10})
+    tap_hint()
     expect(card.get_by_text(data['production']['target'],exact=True)).to_be_hidden()
     check_face('production-front')
     frame.get_by_role('button',name='Show back').click()
