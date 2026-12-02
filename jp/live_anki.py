@@ -20,7 +20,7 @@ def verify_export(frame, open_editor, message, data, profile):
     model = 'asbplayer Japanese Study v2'
 
     def export(editor):
-        expect(editor.get_by_role('button', name='Open in Anki')).to_be_disabled()
+        expect(editor.get_by_role('button', name='Open in Anki')).to_be_hidden()
         button = editor.get_by_role('button', name='Export', exact=True)
         button.click()
         expect(button).to_be_hidden(timeout=15000)
@@ -74,8 +74,7 @@ def verify_aligned(frame,captured):
             result=json.load(response)
         assert not result['error'],result
         return result['result']
-    # The same source already has an exported note. The duplicate safeguard must
-    # protect that note when edited data differ. Re-open a new capture in the caller.
+    # Inspect the note created for the caller's fresh capture.
     prior=anki('findNotes',query='note:"asbplayer Japanese Study v2"')
     export=frame.get_by_role('button',name='Export',exact=True)
     export.click()

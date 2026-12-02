@@ -98,6 +98,9 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...medi
             if(!r.ok)throw Error(r.error||'Relay failed');setRaw(r.response||'');setEditingRaw(true);apply(r.response||'');
         }catch(e){if(active.current)setError((e as Error).message);}finally{if(active.current)setBusy(false);}
     }
+    function editor(k:'register'|'whenToUse'|'chunks'|'focusNotes'|'patterns'|'examples'|'details'){
+        return <Fields key={k} name={k} shape={contract.fields[k]} value={draft[k]} change={v=>edit(k,v)}/>;
+    }
     let ruby='';try{ruby=renderReading(corrected(id.sentence,draft.reading,local[0]||[]),prefs);}catch{/* Field path is shown by validation. */}
     const fields=result.fields; const idx=production?face:0;
     const template=japaneseModel.cardTemplates[idx][back?'Back':'Front'];
@@ -112,15 +115,17 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...medi
             <TextField fullWidth multiline maxRows={9} label="Japanese JSON" value={editingRaw?raw:dirty?JSON.stringify(draft,null,2):raw}
                 onChange={e=>{++revision.current;setRaw(e.target.value);setEditingRaw(true);setError('');}}/>
             <Button onClick={()=>{try{apply(editingRaw?raw:JSON.stringify(draft));}catch(e){setError((e as Error).message);}}}>Apply JSON</Button>
-            {error.startsWith('production.')&&editingRaw&&<Button onClick={()=>{try{apply(raw,true);}catch(e){setError((e as Error).message);}}}>Import comprehension only</Button>}
+            {(error.startsWith('production.')||error.startsWith('production:'))&&editingRaw&&<Button onClick={()=>{try{apply(raw,true);}catch(e){setError((e as Error).message);}}}>Import comprehension only</Button>}
             {editingRaw&&<Button onClick={()=>{setEditingRaw(false);setError('');setRaw('');}}>Discard JSON edits</Button>}
         </details>
         <TextField size="small" label="Translation" value={draft.translation} onChange={e=>edit('translation',e.target.value)}/>
-        <details><summary>Comprehension · Edit</summary>
-            {(['register','whenToUse','chunks','focusNotes','patterns','examples','details'] as const).map(k=>
-                <Fields key={k} name={k} shape={contract.fields[k]} value={draft[k]} change={v=>edit(k,v)}/>)}</details>
+        <Box component="details" sx={{border:1,borderColor:'divider',borderRadius:1,p:1.5}}><summary>Comprehension · Edit</summary>
+            {(['register','whenToUse','chunks'] as const).map(editor)}
+            <details><summary>Learn the structure</summary>{editor('patterns')}{editor('examples')}</details>
+            <details><summary>Deeper understanding and nuances</summary>{editor('focusNotes')}{editor('details')}</details>
+        </Box>
         <FormControlLabel label="Include production card" control={<Checkbox checked={production} onChange={e=>{++revision.current;include(e.target.checked);if(e.target.checked&&!draft.production)edit('production',blank(exercise));}}/>}/>
-        {draft.productionReason&&<small>{draft.productionReason}</small>}
+        {(draft.productionReason||fields&&!draft.production)&&<small>{draft.productionReason||'This analysis includes comprehension only.'}</small>}
         {production&&<details><summary>Production · Edit</summary><Fields name="Production" shape={exercise} value={draft.production} change={v=>edit('production',v)}/></details>}
         {(error||editingRaw||dirty&&result.error)&&<small role="alert">{error||(editingRaw?'Apply or discard the JSON edits before exporting.':result.error)}</small>}
         {fields&&!editingRaw?<Typography variant="body2" role="status">Analysis ready · {production?'2 cards':'1 card'} → {decks[1]}{production?' + '+decks[2]:''}</Typography>:

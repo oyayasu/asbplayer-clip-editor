@@ -31,7 +31,7 @@ def automatic_flow(ctx, page, frame, previews):
     if previews: page.screenshot(path=previews/'editor-rejected.png')
     ai.evaluate('(data)=>window.reply=data',sample)
     fill.click()
-    expect(frame.get_by_label('Translation',exact=True)).to_have_value(sample['translation'],timeout=35000)
+    expect(frame.get_by_role('textbox',name='Translation',exact=True)).to_have_value(sample['translation'],timeout=35000)
     assert ai.evaluate('window.promptData.sentence')==captured
     expect(export).to_be_enabled()
     card=frame.frame_locator('iframe[title="Japanese card preview"]')
