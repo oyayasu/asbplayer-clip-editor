@@ -172,3 +172,7 @@ Read this file fully and inspect the real current branch before changes. Plan sc
 ## 11. Implementation and validation record
 
 The v1 paths described in section 6 identify the baseline for this handoff. Both automatic branches now implement the ja-2 contract. The [installation and validation record](JAPANESE_LEARNING_VALIDATION.md) identifies tested commits, actual browser and Anki results, model and routing decisions, card previews, reproduction commands and remaining platform limitations.
+
+## 12. Subsequent user-approved revision (2026-12-02)
+
+The complete next-build handoff is [NEXT_BUILD_SPEC.md](NEXT_BUILD_SPEC.md). Read it before implementation. It supersedes the earlier editor layout and setup details where explicitly revised, documents the real subtitle identity/import failure, records the user's choice of native themed editable visual cards and automatic Anki setup, and scopes the new Image/Video selector to Stremio Web video capture. The pedagogical refinements build upon, rather than replace, the original sentence-first method. The current release remains unchanged until the next implementation is tested and publication is separately requested.
