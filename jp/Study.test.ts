@@ -19,7 +19,7 @@ test('whole subtitle, register contrasts, exact punctuation and meaningful trans
         expect(preview(japaneseModel.cardTemplates[1].Front,noteFields(s,defaults,false))).toBe('');
     }
     const f=noteFields(parse(question),defaults,true);
-    expect(f.Patterns).toContain('slot');expect(f.Details).toContain('どんなこと');expect(f.Examples).toContain('泣');
+    expect(f.Patterns).toContain('slot');expect(f.Details).toContain('どんなこと');expect(f.Patterns).toContain('泣');
     expect(noteFields(parse(fiction),defaults,true).ProductionVariants).toContain('てめえ');
     expect(fiction.sentence).not.toContain(fiction.focusTerms[0]);
 });
@@ -71,4 +71,36 @@ test('a one-off title can omit production and optional sections; everyday vulgar
                 register:'vulgar',note:'Forceful and likely to escalate the argument.'},variants:[]}};
     expect(noteFields(parse(rough),defaults,true).ProductionAnswer).toContain('人のせいにすんじゃねえよ！');
     expect(()=>parse({...rare,chunks:[{text:rare.sentence,role:'invalid'}]})).toThrow('chunks[0].role');
+});
+
+test('restores Japanese subtitle layout while preserving lexical identity, chunk order and readings',()=>{
+    const returned={...question,sentence:'話しただけで胸んモヤモヤが消えたぜ',reading:'話[はな]しただけで 胸[むね]んモヤモヤが 消[き]えたぜ',
+        chunks:[{text:'話しただけで',role:'action'},{text:'胸んモヤモヤが',role:'entity'},{text:'消えたぜ',role:'action'}]};
+    for(const gap of ['　','  ','\r\n',' \t']){
+        const sentence=returned.sentence.replace('で胸','で'+gap+'胸');
+        const study=parseStudy(JSON.stringify(returned),{...id(returned),sentence});
+        expect(study.sentence).toBe(sentence);
+        expect(study.chunks.map(c=>c.text).join('')).toBe(sentence);
+        expect(parseNotation(sentence,study.reading).map(t=>t.text).join('')).toBe(sentence);
+    }
+    for(const sentence of [returned.sentence.replace('胸ん','胸の'),returned.sentence+'。','別の字幕']){
+        expect(()=>parseStudy(JSON.stringify(returned),{...id(returned),sentence})).toThrow('sentence');
+    }
+    expect(()=>parseStudy(JSON.stringify({...returned,sentence:'no way'}),{...id(returned),sentence:'noway'})).toThrow('sentence');
+});
+
+test('approved reference keeps the protest intact and separates the optional layers and unseen exercise',()=>{
+    const sample=require('./fixtures/protest.json');
+    const s=parse(sample),f=noteFields(s,defaults,true);
+    expect(s.chunks.map(c=>c.text)).toEqual(['勝手に','決めないで','よ。']);
+    for(const [index,title] of [['Patterns','Aprender a estrutura'],['Details','Aprofundamento e nuances']] as const){
+        expect(f[index]).toMatch('<details><summary>'+title);
+        expect(preview(japaneseModel.cardTemplates[0].Front,f)).not.toContain(title);
+    }
+    expect(f.Patterns.match(/class="part action slot"/g)).toHaveLength(4);
+    expect(f.Details).toContain('一人で');
+    const bad={...sample.production,answer:{...sample.production.answer,ja:'勝手に触らないで！'}};
+    expect(()=>parse({...sample,production:bad})).toThrow('production.answer');
+    const relief=require('./fixtures/relief.json');
+    expect(parse(relief).chunks.at(-1)?.text).toBe('ぜ');
 });

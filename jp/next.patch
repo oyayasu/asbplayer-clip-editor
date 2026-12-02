@@ -1,0 +1,512 @@
+diff --git a/common/anki/anki.ts b/common/anki/anki.ts
+index 3292f991..fe737cdc 100755
+--- a/common/anki/anki.ts
++++ b/common/anki/anki.ts
+@@ -314,6 +314,10 @@ export class Anki {
+         return response.result;
+     }
+ 
++    async modelTemplates(modelName:string,ankiConnectUrl?:string):Promise<Record<string,{Front:string;Back:string}>> {
++        return (await this._executeAction('modelTemplates',{modelName},ankiConnectUrl)).result;
++    }
++
+     async modelFieldNames(modelName: string, ankiConnectUrl?: string): Promise<string[]> {
+         const response = await this._executeAction('modelFieldNames', { modelName: modelName }, ankiConnectUrl);
+         return response.result;
+@@ -722,7 +726,7 @@ export class Anki {
+                 fields,
+                 this.settingsProvider.imageField,
+                 encodedImage,
+-                (fileName) => this._mediaFragmentFieldHtml(fileName, image.extension),
++                (fileName) => this._mediaFragmentFieldHtml(fileName, image.extension,image.sceneVideo),
+                 ankiConnectUrl
+             );
+             return;
+@@ -747,7 +751,8 @@ export class Anki {
+         this._appendField(fields, fieldName, value(fileName), false);
+     }
+ 
+-    private _mediaFragmentFieldHtml(fileName: string, extension: string) {
++    private _mediaFragmentFieldHtml(fileName: string, extension: string, sceneVideo=false) {
++        if(sceneVideo)return '<video controls playsinline preload="metadata" style="max-width:100%;max-height:45vh" src="'+escapeHtml(fileName)+'"></video>';
+         if (extension === 'webm') {
+             return `<video autoplay loop muted playsinline src="${fileName}"></video>`;
+         }
+diff --git a/common/components/AnkiDialog.tsx b/common/components/AnkiDialog.tsx
+index c122fbc6..20564894 100755
+--- a/common/components/AnkiDialog.tsx
++++ b/common/components/AnkiDialog.tsx
+@@ -1,3 +1,5 @@
++import {useScene} from './japanese/Scene';
++import {Choice} from './japanese/Controls';
+ import { asbInfo } from '@project/common/util/log';
+ import {
+     humanReadableTime,
+@@ -304,6 +306,9 @@ const AnkiDialog = ({
+     const japanese=!!japaneseService && jpPrefs.study==='Japanese';
+     const jpCapture=captureId(JSON.stringify([card.subtitleFileName,sourceUrl(card.url),card.subtitle.originalStart,
+         card.subtitle.originalEnd,card.subtitle.text]));
++    const scene=useScene(card.file?undefined:japaneseService,open,jpCapture,card.subtitleFileName??'scene.srt',
++        timestampInterval?.[0]??card.subtitle.start,timestampInterval?.[1]??card.subtitle.end);
++    const selectedImage=scene.media??image;
+     const buildExportParams = useCallback(
+         (mode: AnkiExportMode, noteId?: number): ExportParams => ({
+             text,
+@@ -312,7 +317,7 @@ const AnkiDialog = ({
+             track3,
+             definition,
+             audioClip,
+-            image,
++            image:selectedImage,
+             word,
+             source,
+             url,
+@@ -322,7 +327,7 @@ const AnkiDialog = ({
+             mode,
+             noteId,
+         }),
+-        [text, track1, track2, track3, definition, audioClip, image, word, source, url, customFieldValues, tags, japanese, jpFields, jpCapture]
++        [text, track1, track2, track3, definition, audioClip, selectedImage, word, source, url, customFieldValues, tags, japanese, jpFields, jpCapture]
+     );
+ 
+     if (stateRef) {
+@@ -810,7 +815,7 @@ const AnkiDialog = ({
+         cleanEntries.some(entry=>entry.term.trim() && !entry.definition.trim()));
+     const fluencyIncomplete = (settings.noteType === fluencyNoteTypeName &&
+         (!word.trim() || !customFieldValues.EnglishDefinition?.trim() || !customFieldValues.Portuguese?.trim())) || multiIncomplete;
+-    const fluencyExportBlocked = (japaneseService && !jpReady) || (japanese ? !jpFields : (fluencyIncomplete || cleanIncomplete) && !allowIncompleteFluency);
++    const fluencyExportBlocked = scene.blocked || (japaneseService && !jpReady) || (japanese ? !jpFields : (fluencyIncomplete || cleanIncomplete) && !allowIncompleteFluency);
+ 
+     const handleProceed = useCallback(
+         async (mode: AnkiExportMode, noteIds?: number[]) => {
+@@ -922,8 +927,8 @@ const AnkiDialog = ({
+                     )}
+                 </Toolbar>
+                 <DialogContent ref={dialogRefCallback}>
+-                    {japaneseService && <label>Study language <select disabled={!jpReady} value={jpPrefs.study} onChange={e=>saveJpPrefs({...jpPrefs,study:e.target.value as Preferences['study']})}>
+-                        <option>English</option><option>Japanese</option></select></label>}
++                    {japaneseService && <Choice label="Study language" disabled={!jpReady} value={jpPrefs.study}
++                        options={[[ 'English','English'],['Japanese','Japanese']]} onChange={v=>saveJpPrefs({...jpPrefs,study:v as Preferences['study']})}/>}
+                     {jpError && <div role="alert">{jpError}</div>}
+                     <form className={classes.root} style={settings.noteType === cleanModelName ? {gridTemplateColumns:'minmax(0, 1fr)'} : undefined}>
+                         {ankiFieldModels.map((model) => {
+@@ -1122,6 +1127,7 @@ const AnkiDialog = ({
+                                 {showMediaDetails ? 'Hide image & source details' : 'Show image & source details'}
+                             </Button>
+                         )}
++                        {japaneseService&&!card.file&&scene.controls}
+                         <ListField
+                             variant="filled"
+                             label="Tags"
+@@ -1134,7 +1140,7 @@ const AnkiDialog = ({
+ 
+                     </form>
+                     {japanese && japaneseService ? <JapanesePanel key={JSON.stringify([jpCapture,open])} sentence={text} initialTerm={word}
+-                        audioClip={audioClip} image={image} fileBacked={!!card.file} source={source} prefs={jpPrefs} save={saveJpPrefs} service={japaneseService} relay={jsonRelayRequest} onFields={setJpFields}/> : <AiDefinitionPanel
++                        audioClip={audioClip} image={selectedImage} fileBacked={!!card.file} source={source} prefs={jpPrefs} save={saveJpPrefs} service={japaneseService} relay={jsonRelayRequest} onFields={setJpFields}/> : <AiDefinitionPanel
+                         sharedLanguage={jpPrefs.definition}
+                         onLanguageChange={japaneseService ? definition=>saveJpPrefs({...jpPrefs,definition}) : undefined}
+                         sentence={text}
+@@ -1234,7 +1240,7 @@ const AnkiDialog = ({
+                     </AnkiDialogButton>
+                     <AnkiDialogButton
+                         ref={exportButtonRef}
+-                        disabled={disabled || (japanese && !jpFields)}
++                        disabled={disabled || fluencyExportBlocked}
+                         focusVisible={focusedAction === 'default'}
+                         onBlurVisible={handleActionBlur}
+                         onClick={handleExport}
+diff --git a/common/components/AnkiSettingsTab.tsx b/common/components/AnkiSettingsTab.tsx
+index a6f9cbef..a0a314f6 100644
+--- a/common/components/AnkiSettingsTab.tsx
++++ b/common/components/AnkiSettingsTab.tsx
+@@ -1,3 +1,4 @@
++import {decks as japaneseDecks,japaneseModel} from './japanese/Cards';
+ import { asbError } from '@project/common/util/log';
+ import FormHelperText from '@mui/material/FormHelperText';
+ import AnkiConnectTutorialBubble from '@project/common/components/AnkiConnectTutorialBubble';
+@@ -8,7 +9,6 @@ import AnkiSelect from '@project/common/components/AnkiSelect';
+ import React, { useCallback, useEffect, useState } from 'react';
+ import TutorialBubble from '@project/common/components/TutorialBubble';
+ import AddIcon from '@mui/icons-material/Add';
+-import RefreshIcon from '@mui/icons-material/Refresh';
+ import VisibilityIcon from '@mui/icons-material/Visibility';
+ import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
+ import InputAdornment from '@mui/material/InputAdornment';
+@@ -31,9 +31,6 @@ import { Direction, TutorialStep } from '@project/common/components/settings-mod
+ import { Anki, exportCard } from '@project/common/anki';
+ import Stack from '@mui/material/Stack';
+ import SwitchLabelWithHoverEffect from '@project/common/components/SwitchLabelWithHoverEffect';
+-import Alert from '@mui/material/Alert';
+-import { fluencyNoteType, fluencyNoteTypeName, fluencyCustomFields } from '@project/common/components/FluencyNoteType';
+-import { multiNoteType, multiNoteTypeName, multiCustomFieldNames } from '@project/common/components/FluencyMultiNoteType';
+ import { cleanNoteType, cleanModelName, cleanCustomNames } from '@project/common/components/CleanNoteType';
+ 
+ const defaultDeckName = 'Sentences';
+@@ -156,12 +153,9 @@ const AnkiSettingsTab: React.FC<Props> = ({
+     const [ankiConnectApiKeyRequired, setAnkiConnectApiKeyRequired] = useState<boolean>(false);
+     const [showAnkiConnectApiKey, setShowAnkiConnectApiKey] = useState<boolean>(() => !settings.ankiConnectApiKey);
+     const [fieldNames, setFieldNames] = useState<string[]>();
+-    const [installingFluency, setInstallingFluency] = useState(false);
+-    const [installingMulti, setInstallingMulti] = useState(false);
+     const [installingClean,setInstallingClean]=useState(false);
++    const [jpStatus,setJpStatus]=useState('');
+     const [cleanMessage,setCleanMessage]=useState('');
+-    const [multiMessage, setMultiMessage] = useState<{ text: string; error: boolean }>();
+-    const [fluencyMessage, setFluencyMessage] = useState<{ text: string; error: boolean }>();
+ 
+     const handleAddCustomField = useCallback(
+         (customFieldName: string) => {
+@@ -232,6 +226,14 @@ const AnkiSettingsTab: React.FC<Props> = ({
+             setAnkiConnectApiKeyRequired(apiKeyRequired);
+             setDeckNames(await anki.deckNames(ankiConnectUrl));
+             const modelNames = await anki.modelNames(ankiConnectUrl);
++            let jp='Model will be created on first Japanese export.';
++            if(modelNames.includes(japaneseModel.modelName)){
++                const fields=await anki.modelFieldNames(japaneseModel.modelName,ankiConnectUrl);
++                const templates=await anki.modelTemplates(japaneseModel.modelName,ankiConnectUrl);
++                jp=JSON.stringify(fields)===JSON.stringify(japaneseModel.inOrderFields)&&japaneseModel.cardTemplates.every(t=>templates[t.Name]?.Front.trim()===t.Front&&templates[t.Name]?.Back.trim()===t.Back)
++                    ?'Model verified.':'Model differs from the managed layout. Inspect it in Anki.';
++            }
++            setJpStatus(jp);
+             setModelNames(modelNames);
+             setAnkiConnectUrlError(undefined);
+         } catch (e) {
+@@ -401,88 +403,6 @@ const AnkiSettingsTab: React.FC<Props> = ({
+     }, [anki, tutorialStep, requestAnkiConnect, onSettingChanged, onTutorialStepChanged]);
+ 
+ 
+-    const handleInstallFluency = useCallback(async () => {
+-        setInstallingFluency(true);
+-        setFluencyMessage(undefined);
+-        try {
+-            await anki.version(ankiConnectUrl);
+-            const [knownModels, knownDecks] = await Promise.all([
+-                anki.modelNames(ankiConnectUrl),
+-                anki.deckNames(ankiConnectUrl),
+-            ]);
+-            if (!knownModels.includes(fluencyNoteTypeName)) {
+-                await anki.createModel(fluencyNoteType, ankiConnectUrl);
+-            }
+-            const chosenDeck = deck || 'English - Real Audio';
+-            if (!knownDecks.includes(chosenDeck)) {
+-                await anki.createDeck(chosenDeck, ankiConnectUrl);
+-            }
+-            const mappedFields = Object.fromEntries(fluencyCustomFields.map((name) => [name, name]));
+-            onSettingsChanged({
+-                deck: chosenDeck,
+-                noteType: fluencyNoteTypeName,
+-                sentenceField: 'Sentence',
+-                definitionField: 'Definition',
+-                wordField: 'Word',
+-                imageField: 'Image',
+-                audioField: 'Audio',
+-                sourceField: 'Source',
+-                urlField: 'URL',
+-                track1Field: '',
+-                track2Field: '',
+-                track3Field: '',
+-                customAnkiFields: mappedFields,
+-                customAnkiFieldSettings: {},
+-            });
+-            await requestAnkiConnect();
+-            setFluencyMessage({ text: 'Modelo de áudio criado e campos configurados. Você já pode criar cartões no asbplayer.', error: false });
+-        } catch (e) {
+-            asbError('anki/fluency-setup', e);
+-            setFluencyMessage({
+-                text: 'Não foi possível configurar o Anki. Verifique se ele está aberto e se o AnkiConnect está funcionando. ' + String(e),
+-                error: true,
+-            });
+-        } finally {
+-            setInstallingFluency(false);
+-        }
+-    }, [anki, ankiConnectUrl, deck, onSettingsChanged, requestAnkiConnect]);
+-
+-    const handleInstallMulti = useCallback(async () => {
+-        setInstallingMulti(true);
+-        setMultiMessage(undefined);
+-        try {
+-            await anki.version(ankiConnectUrl);
+-            const [models, decks] = await Promise.all([
+-                anki.modelNames(ankiConnectUrl),
+-                anki.deckNames(ankiConnectUrl),
+-            ]);
+-            if (!models.includes(multiNoteTypeName)) await anki.createModel(multiNoteType, ankiConnectUrl);
+-            const selectedDeck = deck || 'English - Real Audio';
+-            if (!decks.includes(selectedDeck)) await anki.createDeck(selectedDeck, ankiConnectUrl);
+-            const mapped = Object.fromEntries(multiCustomFieldNames.map((name) => [name, name]));
+-            onSettingsChanged({
+-                deck: selectedDeck,
+-                noteType: multiNoteTypeName,
+-                sentenceField: 'Sentence',
+-                wordField: 'Word',
+-                definitionField: 'Definition',
+-                imageField: 'Image',
+-                audioField: 'Audio',
+-                sourceField: 'Source',
+-                urlField: 'URL',
+-                track1Field: '',
+-                track2Field: '',
+-                track3Field: '',
+-                customAnkiFields: mapped,
+-                customAnkiFieldSettings: {},
+-            });
+-            await requestAnkiConnect();
+-            setMultiMessage({ text: 'Modelo multi-expressões ativado. Agora confira as expressões antes de exportar.', error: false });
+-        } catch (e) {
+-            asbError('anki/multi-setup',e);
+-            setMultiMessage({ text: 'Erro ao criar o modelo: ' + String(e), error:true });
+-        } finally { setInstallingMulti(false); }
+-    }, [anki, ankiConnectUrl, deck, onSettingsChanged, requestAnkiConnect]);
+     const handleInstallClean = useCallback(async()=>{
+         setInstallingClean(true);setCleanMessage('');
+         try {
+@@ -520,6 +440,7 @@ const AnkiSettingsTab: React.FC<Props> = ({
+ 
+     return (
+         <Stack spacing={1}>
++            <strong>Anki Integration</strong>
+             <AnkiConnectTutorialBubble
+                 show={tutorialStep === TutorialStep.ankiConnect}
+                 disabled={!inTutorial}
+@@ -535,17 +456,6 @@ const AnkiSettingsTab: React.FC<Props> = ({
+                     helperText={ankiConnectUrlError}
+                     color="primary"
+                     onChange={(event) => onSettingChanged('ankiConnectUrl', event.target.value)}
+-                    slotProps={{
+-                        input: {
+-                            endAdornment: (
+-                                <InputAdornment position="end">
+-                                    <IconButton onClick={requestAnkiConnect}>
+-                                        <RefreshIcon />
+-                                    </IconButton>
+-                                </InputAdornment>
+-                            ),
+-                        },
+-                    }}
+                 />
+             </AnkiConnectTutorialBubble>
+             {(ankiConnectApiKey || ankiConnectApiKeyRequired) && (
+@@ -595,30 +505,18 @@ const AnkiSettingsTab: React.FC<Props> = ({
+                 </FormHelperText>
+             )}
+ 
+-            <Stack spacing={1} sx={{border:'1px solid',borderColor:'divider',borderRadius:2,p:2,mt:1}}>
+-                <strong>Contextual English definitions — manual AI / JSON</strong>
+-                <FormHelperText>Copy a subtitle-aware prompt to any AI, paste its JSON reply, and choose the best English meaning. No dictionary APIs or keys. Existing cards stay intact.</FormHelperText>
+-                <Button type="button" variant="contained" disabled={installingClean} onClick={()=>{void handleInstallClean();}}>
+-                    {installingClean?'Configuring...':'Activate unlimited Anki model'}
+-                </Button>
+-                {cleanMessage && <FormHelperText>{cleanMessage}</FormHelperText>}
+-            </Stack>
+-            <Stack spacing={1} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2, mt: 1 }}>
+-                <strong>English Fluency — várias expressões por cena (ANTERIOR)</strong>
+-                <FormHelperText>Até cinco expressões independentes com definição, tradução e IPA próprios; um único áudio e imagem para a cena.</FormHelperText>
+-                <Button type="button" variant="contained" disabled={installingMulti} onClick={() => { void handleInstallMulti(); }}>
+-                    {installingMulti ? 'Configurando...' : 'Ativar modelo multi-expressões no Anki'}
+-                </Button>
+-                {multiMessage && <Alert severity={multiMessage.error ? 'error' : 'success'}>{multiMessage.text}</Alert>}
+-            </Stack>
+-            <Stack spacing={1} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2, mt: 1 }}>
+-                <strong>Modelo anterior: uma expressão por cartão</strong>
+-                <FormHelperText>Frente: imagem + áudio real. Verso: frase, classe gramatical, IPA, definição em inglês e significado em português.</FormHelperText>
+-                <Button type="button" variant="contained" disabled={installingFluency}
+-                    onClick={() => { void handleInstallFluency(); }}>
+-                    {installingFluency ? 'Configurando Anki...' : 'Configurar modelo automaticamente'}
+-                </Button>
+-                {fluencyMessage && <Alert severity={fluencyMessage.error ? 'error' : 'success'}>{fluencyMessage.text}</Alert>}
++            <Stack spacing={.5} alignItems="flex-start">
++                <Button variant="outlined" onClick={requestAnkiConnect}>Verify Anki configuration</Button>
++                <FormHelperText>{modelNames&&deckNames?'Connected to AnkiConnect.':ankiConnectUrlError?'Connection failed. Open Anki and check the URL and API key.':'Checking AnkiConnect…'}</FormHelperText>
++                {modelNames&&deckNames&&<>
++                    <FormHelperText>English · {noteType||'Select a note type'} · {deck||'Select a deck'} · {
++                        modelNames.includes(noteType)&&deckNames.includes(deck)&&fieldNames&&
++                        [sentenceField,wordField,audioField,imageField,definitionField,sourceField,urlField,track1Field,track2Field,track3Field,...Object.values(customAnkiFields)].filter(Boolean).every(f=>fieldNames.includes(f))?
++                        'Verified':noteType===cleanModelName?'Checked on export':'Check the selected deck and field mappings'}</FormHelperText>
++                    <FormHelperText>Japanese · {jpStatus} {japaneseDecks.slice(1).map(d=>d+' ('+(deckNames.includes(d)?'found':'created on export')+')').join(' · ')}</FormHelperText>
++                </>}
++                <details><summary>Change English model</summary><Button disabled={installingClean} onClick={handleInstallClean}>Use current English model and field mappings</Button></details>
++                {cleanMessage&&<FormHelperText>{cleanMessage}</FormHelperText>}
+             </Stack>
+             <SwitchLabelWithHoverEffect
+                 control={
+diff --git a/common/settings/settings-provider.ts b/common/settings/settings-provider.ts
+index 367e5012..99158896 100755
+--- a/common/settings/settings-provider.ts
++++ b/common/settings/settings-provider.ts
+@@ -1,3 +1,4 @@
++import {cleanModelName,cleanCustomNames} from '../components/CleanNoteType';
+ import project from '@project/common/project';
+ import { ensureRecipeConsistency, normalizeRecipe } from '@project/common/settings/settings-recipes';
+ import type {
+@@ -588,6 +589,17 @@ const complexValuedKeys = Object.fromEntries(
+         .map((k) => [k, true])
+ );
+ 
++// Resolve the managed mapping only for a blank configuration. Read the actual
++// model and all mappings together, including for callers requesting a single key.
++const managedMapping = {
++    noteType: cleanModelName, deck:'English - Real Audio', sentenceField:'Sentence',
++    definitionField:'', wordField:'Word', audioField:'Audio', imageField:'Image',
++    sourceField:'Source', urlField:'URL', track1Field:'',track2Field:'',track3Field:'',
++    customAnkiFields:Object.fromEntries(cleanCustomNames.map(name=>[name,name])),
++};
++type ManagedKey=keyof typeof managedMapping;
++const managedKeys=Object.keys(managedMapping) as ManagedKey[];
++
+ export class SettingsProvider {
+     private _storage: SettingsStorage;
+     private _complexValues: { [key: string]: any } = {};
+@@ -614,7 +626,13 @@ export class SettingsProvider {
+             parameters[key] = defaultSettings[key];
+         }
+ 
++        const useMapping=keys.some(key=>Object.prototype.hasOwnProperty.call(managedMapping,key));
++        if(useMapping)for(const key of managedKeys)Object.assign(parameters,{[key]:defaultSettings[key]});
+         const data = await this._storage.get(parameters);
++        if(useMapping && !data.noteType && !Object.keys(data.customAnkiFields??{}).length &&
++            managedKeys.every(key=>key==='deck'||key==='customAnkiFields'||!data[key])){
++            Object.assign(data,managedMapping,{deck:data.deck||managedMapping.deck});
++        }
+         const result: any = {};
+ 
+         for (const key in parameters) {
+@@ -635,6 +653,7 @@ export class SettingsProvider {
+         }
+ 
+         const consistent = ensureConsistencyOnRead(result);
++        if(useMapping)for(const key of managedKeys)if(!keys.includes(key as K))delete (consistent as any)[key];
+         if (includeRecipes) delete (consistent as any).recipes;
+         return consistent as Pick<AsbplayerSettings, K>;
+     }
+diff --git a/common/src/media-fragment.ts b/common/src/media-fragment.ts
+index 0fe88c81..b909b15e 100644
+--- a/common/src/media-fragment.ts
++++ b/common/src/media-fragment.ts
+@@ -276,7 +276,7 @@ export interface MediaFragmentData {
+ export default class MediaFragment {
+     private readonly data: MediaFragmentData;
+ 
+-    constructor(data: MediaFragmentData) {
++    constructor(data: MediaFragmentData, readonly sceneVideo=false) {
+         this.data = data;
+     }
+ 
+@@ -349,12 +349,13 @@ export default class MediaFragment {
+         base64: string,
+         extension: string,
+         error: MediaFragmentErrorCode | undefined,
+-        animated: boolean = false
++        animated: boolean = false,
++        sceneVideo: boolean = false
+     ) {
+         const prefix = subtitleFileName.substring(0, subtitleFileName.lastIndexOf('.'));
+         const mediaFragmentName = `${makeMediaFragmentFileName(prefix, timestamp)}.${extension}`;
+         return new MediaFragment(
+-            new Base64MediaFragmentData(mediaFragmentName, timestamp, base64, extension, error, animated)
++            new Base64MediaFragmentData(mediaFragmentName, timestamp, base64, extension, error, animated), sceneVideo
+         );
+     }
+ 
+diff --git a/extension/src/controllers/anki-ui-controller.ts b/extension/src/controllers/anki-ui-controller.ts
+index 2e114ff4..82256db9 100755
+--- a/extension/src/controllers/anki-ui-controller.ts
++++ b/extension/src/controllers/anki-ui-controller.ts
+@@ -1,3 +1,4 @@
++import {recordScene,videoCapability} from '@/services/japanese/SceneRecorder';
+ import project from '@project/common/project';
+ import { asbError } from '@project/common/util/log';
+ import { sourceString } from '@project/common/util';
+@@ -60,6 +61,7 @@ async function html(language: string) {
+ const globalStateProvider = new ExtensionGlobalStateProvider();
+ 
+ export default class AnkiUiController {
++    private scene?: {id:string;controller:AbortController};
+     private readonly frame: UiFrame;
+ 
+     private fullscreenElement?: Element;
+@@ -266,6 +268,26 @@ export default class AnkiUiController {
+                         case 'japanese-study': {
+                             const {payload,messageId}=message as any;
+                             try {
++                                if(payload.op==='scene-capability'){
++                                    const pref=await browser.storage.local.get('stremioSceneMode');
++                                    client.sendMessage({video:videoCapability(context.video),preferred:pref.stremioSceneMode,messageId} as any);return;
++                                }
++                                if(payload.op==='scene-pref'){
++                                    if(videoCapability(context.video))await browser.storage.local.set({stremioSceneMode:payload.value==='video'?'video':'image'});
++                                    client.sendMessage({messageId} as any);return;
++                                }
++                                if(payload.op==='scene-cancel'){
++                                    if(this.scene?.id===payload.id)this.scene?.controller.abort();
++                                    client.sendMessage({messageId} as any);return;
++                                }
++                                if(payload.op==='scene-record'){
++                                    if(this.frame.hidden||this.scene)throw Error('Close the current recording before starting another clip.');
++                                    const controller=new AbortController();this.scene={id:payload.id,controller};
++                                    try {const base64=await recordScene(context.video,payload.start,payload.end,controller.signal);
++                                        client.sendMessage({base64,messageId} as any);}
++                                    finally {this.scene=undefined;}
++                                    return;
++                                }
+                                 const result=await browser.runtime.sendMessage({...payload,action:'ASB_JAPANESE'});
+                                 client.sendMessage({...result,messageId});
+                             } catch (error) {client.sendMessage({error:String(error),messageId} as any);}
+@@ -386,6 +408,7 @@ export default class AnkiUiController {
+                     context.keyBindings.bind(context);
+                     context.subtitleController.forceHideSubtitles = false;
+                     context.mobileVideoOverlayController.forceHide = false;
++                    this.scene?.controller.abort();
+                     this.frame?.hide();
+ 
+                     if (this.fullscreenElement) {
+@@ -472,6 +495,7 @@ export default class AnkiUiController {
+     }
+ 
+     unbind() {
++        this.scene?.controller.abort();
+         this.frame.unbind();
+ 
+         if (this.focusInListener) {
+diff --git a/extension/src/controllers/tab-anki-ui-controller.ts b/extension/src/controllers/tab-anki-ui-controller.ts
+index ec4336c4..d4fe4ead 100644
+--- a/extension/src/controllers/tab-anki-ui-controller.ts
++++ b/extension/src/controllers/tab-anki-ui-controller.ts
+@@ -127,6 +127,7 @@ export class TabAnkiUiController {
+                     switch (message.command) {
+                         case 'japanese-study': {
+                             const {payload,messageId}=message as any;
++                            if(payload.op.startsWith('scene-')){client.sendMessage({video:false,messageId} as any);return;}
+                             try {
+                                 const result=await browser.runtime.sendMessage({...payload,action:'ASB_JAPANESE'});
+                                 client.sendMessage({...result,messageId});
+diff --git a/extension/src/ui/components/AnkiUi.tsx b/extension/src/ui/components/AnkiUi.tsx
+index f70fcaec..c090b583 100755
+--- a/extension/src/ui/components/AnkiUi.tsx
++++ b/extension/src/ui/components/AnkiUi.tsx
+@@ -364,7 +364,7 @@ export default function AnkiUi({ bridge }: Props) {
+     );
+ 
+     const japaneseService=useCallback((payload:any)=>bridge.sendMessageFromServerAndExpectResponse(
+-        {command:'japanese-study',messageId:uuidv4(),payload} as any,60000),[bridge]);
++        {command:'japanese-study',messageId:uuidv4(),payload} as any,payload.op==='scene-record'?150000:60000),[bridge]);
+     const jsonRelayRequest = useCallback(
+         async ({ provider, prompt }: { provider: string; prompt: string }) => {
+             return bridge.sendMessageFromServerAndExpectResponse(
+diff --git a/extension/src/ui/components/SettingsPage.tsx b/extension/src/ui/components/SettingsPage.tsx
+index 1e7ac9b9..b27ceba0 100644
+--- a/extension/src/ui/components/SettingsPage.tsx
++++ b/extension/src/ui/components/SettingsPage.tsx
+@@ -1,3 +1,4 @@
++import ReadingSettings from '@/services/japanese/ReadingSettings';
+ import project from '@project/common/project';
+ import type { CardModel } from '@project/common';
+ import { HttpFetcher } from '@project/common';
+@@ -110,6 +111,7 @@ const SettingsPage = ({
+             <Dialog open={true} maxWidth="md" fullWidth className={classes.root} onClose={() => {}}>
+                 <DialogTitle>{t('settings.title')}</DialogTitle>
+                 <DialogContent className={classes.content}>
++                    <ReadingSettings/>
+                     <SettingsForm
+                         anki={anki}
+                         extensionInstalled

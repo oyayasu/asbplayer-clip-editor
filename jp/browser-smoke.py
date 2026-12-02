@@ -105,6 +105,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
             raise AssertionError('Japanese editor did not mount')
         return frame
     frame=open_editor()
+    expect(frame.get_by_role('button',name='Video',exact=True)).to_be_disabled()
     study=frame.get_by_label('Study language')
     expect(study).to_be_enabled(timeout=20000)
     study.select_option('Japanese')
@@ -113,7 +114,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     frame.locator('summary').filter(has_text='Import or edit Japanese JSON').click()
     frame.get_by_label('Japanese JSON',exact=True).fill(json.dumps(data,ensure_ascii=False))
     frame.get_by_role('button',name='Apply JSON',exact=True).click()
-    expect(frame.get_by_label('Natural translation')).to_have_value(data['translation'])
+    expect(frame.get_by_label('Translation')).to_have_value(data['translation'])
     toggle=frame.get_by_label('Include production card')
     expect(toggle).to_be_checked()
     card=frame.frame_locator('iframe[title="Japanese card preview"]')
@@ -122,6 +123,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     expect(card.locator('.image video')).to_have_count(1)
     frame.get_by_role('button',name='Show back').click()
     expect(card.locator('.chunk')).to_have_count(5)
+    for title in ['Aprender a estrutura','Aprofundamento e nuances']:
+        panel=card.locator('summary').filter(has_text=title).locator('..')
+        assert panel.get_attribute('open') is None
+        card.locator('summary').filter(has_text=title).press('Enter')
     card.locator('summary').filter(has_text='Demonstrativos').press('Enter')
     expect(card.get_by_text('あんなこと',exact=True)).to_be_visible()
     frame.get_by_label('Card preview').select_option('1')
@@ -153,6 +158,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     hint.tap()
     expect(card.get_by_text(data['production']['target'],exact=True)).to_be_visible()
     hint.tap()
+    expect(card.get_by_text(data['production']['target'],exact=True)).to_be_hidden()
     check_face('production-front')
     frame.get_by_role('button',name='Show back').click()
     expect(card.locator('.register').first).to_be_visible()
@@ -166,16 +172,30 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     if os.getenv('JP_LIVE_ANKI_PROFILE'):
         from live_anki import verify_export
         verify_export(frame,open_editor,msg,data,os.environ['JP_LIVE_ANKI_PROFILE'])
+        msg['message']['subtitleFileName']='automatic-capture.srt'
         frame=open_editor()
         frame.locator('summary').filter(has_text='Import or edit Japanese JSON').click()
         frame.get_by_label('Japanese JSON',exact=True).fill(json.dumps(data,ensure_ascii=False))
         frame.get_by_role('button',name='Apply JSON',exact=True).click()
         study=frame.get_by_label('Study language')
         toggle=frame.get_by_label('Include production card')
+    from next_browser import automatic_flow,scene_flow
+    previews=Path(os.environ['JP_PREVIEWS']) if os.getenv('JP_PREVIEWS') else None
+    captured=automatic_flow(ctx,page,frame,previews)
+    if os.getenv('JP_LIVE_ANKI_PROFILE'):
+        from live_anki import verify_aligned
+        verify_aligned(frame,captured)
+        frame=open_editor()
+        raw=frame.get_by_label('Japanese JSON',exact=True)
+        if not raw.is_visible():frame.locator('summary').filter(has_text='Import or edit Japanese JSON').click()
+        raw.fill(json.dumps(data,ensure_ascii=False))
+        frame.get_by_role('button',name='Apply JSON',exact=True).click()
+        study=frame.get_by_label('Study language')
+        toggle=frame.get_by_label('Include production card')
     toggle.uncheck()
     expect(frame.get_by_label('Card preview').locator('option')).to_have_count(1)
     frame.get_by_label('Definition language').select_option('en-US')
-    expect(frame.get_by_label('Natural translation')).to_have_value('')
+    expect(frame.get_by_label('Translation')).to_have_value('')
     def persisted():
         prefs=service({'op':'prefs'})['prefs']
         return prefs['study'],prefs.get('definition')
@@ -208,4 +228,5 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     expect(video_page.locator('ruby rt').filter(has_text='たべる').first).to_be_visible(timeout=20000)
     assert video_command({'command':'request-subtitles'})['subtitles'][0]['text']=='食べる'
     print('PASS real video playback overlay and unmodified raw cue.')
+    if 'firefox' not in root.name:scene_flow(ctx,evaluate,profile,msg)
     ctx.close()

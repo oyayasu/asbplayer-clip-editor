@@ -1,0 +1,83 @@
+{
+  "schema": "ja-2",
+  "focusTerms": [],
+  "definitionLanguage": "pt-BR",
+  "sentence": "話しただけで胸んモヤモヤが消えたぜ",
+  "reading": "話[はな]しただけで 胸[むね]んモヤモヤが 消[き]えたぜ",
+  "translation": "Só de conversar, aquela sensação de incômodo passou.",
+  "register": "Muito casual. ぜ dá força à afirmação. Não dá para identificar quem fala só por essa terminação.",
+  "whenToUse": "Para dizer que uma ação simples já bastou para trazer alívio. Com pouca intimidade, prefira uma terminação neutra.",
+  "chunks": [
+    {
+      "text": "話しただけで",
+      "role": "action",
+      "gloss": "só de ter conversado"
+    },
+    {
+      "text": "胸んモヤモヤが",
+      "role": "entity",
+      "gloss": "aquele incômodo no peito"
+    },
+    {
+      "text": "消えた",
+      "role": "action",
+      "gloss": "sumiu"
+    },
+    {
+      "text": "ぜ",
+      "role": "ending",
+      "gloss": "afirmação enfática e familiar"
+    }
+  ],
+  "patterns": [
+    {
+      "parts": [
+        {
+          "text": "ação realizada",
+          "role": "action",
+          "slot": true
+        },
+        {
+          "text": "だけで",
+          "role": "connector",
+          "slot": false
+        },
+        {
+          "text": "efeito",
+          "role": "other",
+          "slot": true
+        }
+      ],
+      "meaning": "Só de fazer algo, já se produz um efeito."
+    }
+  ],
+  "examples": [
+    {
+      "ja": "歩いただけで気分が変わった。",
+      "translation": "Só de caminhar, meu ânimo mudou."
+    },
+    {
+      "ja": "水を飲んだだけで少し楽になった。",
+      "translation": "Só de beber água, já me senti um pouco melhor."
+    }
+  ],
+  "details": [
+    {
+      "target": "胸んモヤモヤ",
+      "title": "Uma sensação difícil de definir",
+      "explanation": "モヤモヤ pode ser uma inquietação ou algo mal resolvido. A ligação coloquial 胸ん é incomum na escrita; a interpretação exata depende do áudio."
+    }
+  ],
+  "production": {
+    "cue": "Ao agradecer a uma amiga, diga que só de ouvir a voz dela você já se acalmou.",
+    "situation": "Mensagem espontânea entre amigos.",
+    "target": "…だけで",
+    "requestedRegister": "casual",
+    "answer": {
+      "ja": "声を聞いただけで落ち着いたよ。",
+      "translation": "Só de ouvir sua voz, já me acalmei.",
+      "register": "casual"
+    },
+    "variants": []
+  }
+}

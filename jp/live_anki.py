@@ -66,3 +66,24 @@ def verify_export(frame, open_editor, message, data, profile):
     [only]=anki('cardsInfo',cards=single['cards'])
     assert (only['ord'],only['deckName'])==(0,'Japanese::Comprehension')
     print('PASS live AnkiConnect: distinct decks, independent review counts, exact media bytes, same IDs on retry and comprehension alone.',flush=True)
+
+def verify_aligned(frame,captured):
+    client=build_opener(ProxyHandler({}))
+    def anki(action,**params):
+        with client.open('http://127.0.0.1:8765',json.dumps(dict(action=action,version=6,params=params)).encode()) as response:
+            result=json.load(response)
+        assert not result['error'],result
+        return result['result']
+    # The same source already has an exported note. The duplicate safeguard must
+    # protect that note when edited data differ. Re-open a new capture in the caller.
+    prior=anki('findNotes',query='note:"asbplayer Japanese Study v2"')
+    export=frame.get_by_role('button',name='Export',exact=True)
+    export.click()
+    expect(export).to_be_hidden(timeout=15000)
+    after=anki('findNotes',query='note:"asbplayer Japanese Study v2"')
+    [new_id]=set(after)-set(prior)
+    [note]=anki('notesInfo',notes=[new_id])
+    assert note['fields']['Original']['value']==captured
+    assert 'incômodo' in note['fields']['Translation']['value']
+    assert sorted(c['deckName'] for c in anki('cardsInfo',cards=note['cards']))==['Japanese::Comprehension','Japanese::Production']
+    print('PASS aligned Automatic response exported to actual Anki with original full-width space.',flush=True)

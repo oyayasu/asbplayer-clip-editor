@@ -25,7 +25,7 @@ test('manual and relay apply the same whole-sentence data and discard late repli
     const type = async (name:string, value:string) => {
         const control=field(name);
         await act(async () => {
-            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(control,value);
+            Object.getOwnPropertyDescriptor(control instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value')!.set!.call(control,value);
             control.dispatchEvent(new Event('input',{bubbles:true}));
         });
     };
@@ -37,16 +37,15 @@ test('manual and relay apply the same whole-sentence data and discard late repli
         await act(async () => button('Apply JSON').click());
         const manual=last();
         expect(manual.ProductionCue).toBe(question.production.cue);
-        const mode=Array.from(host.querySelectorAll('select')).find(select=>select.value==='manual')!;
-        await act(async () => { mode.value='automatic';mode.dispatchEvent(new Event('change',{bubbles:true})); });
-        expect(last()).toBeNull();
+        await act(async () => button('Automatic').click());
+        expect(last()).toEqual(manual);
         await act(async () => button('Fill').click());
         expect(relay).toHaveBeenCalledWith({provider:'chatgpt',prompt:prompt(identity)});
         await act(async () => finish({ok:true,response:raw}));
         expect(last()).toEqual(manual);
 
         await act(async () => button('Fill').click());
-        await type('Optional focus (one per line)','聞く');
+        await type('Focus (optional)','聞く');
         await act(async () => finish({ok:true,response:raw}));
         expect(last()).toBeNull();
         expect(host.querySelector('iframe')).toBeNull();
