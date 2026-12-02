@@ -36,6 +36,9 @@ def verify_export(frame, open_editor, message, data, profile):
         editor.get_by_role('button', name='Apply JSON', exact=True).click()
         return editor
 
+    # The editor applies the existing MP3 preference before preview and export.
+    audio_url=frame.frame_locator('iframe[title="Japanese card preview"]').locator('audio').get_attribute('src')
+    expected_audio=audio_url.split(',',1)[1]
     [note] = export(frame)
     cards = sorted(anki('cardsInfo', cards=note['cards']), key=lambda c:c['ord'])
     assert [(c['ord'], c['deckName']) for c in cards] == [(0,'Japanese::Comprehension'),(1,'Japanese::Production')]
@@ -46,8 +49,8 @@ def verify_export(frame, open_editor, message, data, profile):
     fields=note['fields']
     audio=re.search(r'\[sound:([^\]]+)\]',fields['Audio']['value']).group(1)
     video=re.search(r'src="([^"]+)"',fields['Image']['value']).group(1)
-    for name,kind in [(audio,'audio'),(video,'image')]:
-        assert anki('retrieveMediaFile',filename=name)==''.join(message['message'][kind]['base64'].split())
+    for name,expected in [(audio,expected_audio),(video,''.join(message['message']['image']['base64'].split()))]:
+        assert anki('retrieveMediaFile',filename=name)==expected, name
         assert name not in cards[1]['question']
     assert anki('answerCards',answers=[dict(cardId=cards[0]['cardId'],ease=3)]) == [True]
     reviewed=sorted(anki('cardsInfo',cards=note['cards']),key=lambda c:c['ord'])

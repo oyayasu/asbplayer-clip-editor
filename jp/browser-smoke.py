@@ -57,12 +57,12 @@ def firefox_options():
 
 with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     if 'firefox' in root.name:
-        ctx=pw.firefox.launch_persistent_context(profile,headless=True,args=['--marionette','-start-debugger-server','6139'],
+        ctx=pw.firefox.launch_persistent_context(profile,has_touch=True,headless=True,args=['--marionette','-start-debugger-server','6139'],
             firefox_user_prefs={'devtools.debugger.remote-enabled':True,'devtools.debugger.prompt-connection':False,
             'xpinstall.signatures.required':False})
         evaluate=firefox_options()
     else:
-        ctx = pw.chromium.launch_persistent_context(profile,channel='chromium',executable_path=os.getenv('JP_CHROMIUM_EXECUTABLE'),headless=True,ignore_default_args=['--disable-extensions'],
+        ctx = pw.chromium.launch_persistent_context(profile,has_touch=True,channel='chromium',executable_path=os.getenv('JP_CHROMIUM_EXECUTABLE'),headless=True,ignore_default_args=['--disable-extensions'],
             args=['--disable-extensions-except='+str(root),'--load-extension='+str(root)])
         worker=ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
         base=worker.url.rsplit('/',1)[0]
@@ -149,6 +149,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
         review.close()
 
     expect(card.locator('audio, img, video')).to_have_count(0)
+    hint=card.locator('summary').filter(has_text='Pista')
+    hint.tap()
+    expect(card.get_by_text(data['production']['target'],exact=True)).to_be_visible()
+    hint.tap()
     check_face('production-front')
     frame.get_by_role('button',name='Show back').click()
     expect(card.locator('.register').first).to_be_visible()
