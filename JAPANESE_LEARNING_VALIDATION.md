@@ -1,0 +1,53 @@
+# Japanese Learning v2 installation and validation
+
+The Chromium/Brave and Firefox packages below were built from the two automatic branches against upstream asbplayer `2ccb722a88776958788b6b049a9e90bc675c0504`. The archives include all 12 offline Japanese dictionary files. GitHub Actions retains these downloads for 14 days.
+
+| Browser | Tested implementation | Installation archive | Card previews |
+| --- | --- | --- | --- |
+| Chromium and Brave, Manifest V3 | [d39ff6b](https://github.com/oyayasu/asbplayer-clip-editor/commit/d39ff6bd471719253b8d0645a1a5c2924c246584) | [Download ZIP](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/46812597306/artifacts/15570893943) | [Comprehension and production, front and back](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/46812597306/artifacts/15571863851) |
+| Firefox, Manifest V2 | [392dbfc](https://github.com/oyayasu/asbplayer-clip-editor/commit/392dbfc2700e361c9ac0259ee714f8d1acfe6b42) | [Download ZIP](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/46812851652/artifacts/15571488460) | [Comprehension and production, front and back](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/46812851652/artifacts/15572097445) |
+
+Both downloaded ZIPs passed CRC checks. Their root manifests reference packaged options pages, background and content scripts. Both archives contain the dictionary data and license files.
+
+| Installation ZIP | SHA-256 |
+| --- | --- |
+| Chromium / Brave | `a4f1eda0b3a1a7021357e0e2cad2a540ab3ae5e7235c7867f08ba56bfdae73b6` |
+| Firefox | `6ef0531af98e6163c207a70fb3d3e2a865fdc1e9d7c1bc57a46e7203309f22eb` |
+
+Extract the ZIP. In Chromium or Brave, open the extensions page, enable **Developer mode**, choose **Load unpacked**, and select the directory containing `manifest.json`. In Firefox, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select that manifest. Firefox removes temporary installations on restart. These are unsigned development packages.
+
+## Capture and review
+
+Select **Japanese** as the study language and choose Portuguese or US English for explanations. Leave focus empty for a whole subtitle, or enter expressions on separate lines. Use **Copy prompt** and **Apply JSON**, or **Fill** with the existing tab relay. Edit the analysis and inspect both sides of each card before exporting. An exercise suggested by a valid response is selected automatically. Uncheck **Include production card** for comprehension alone.
+
+Use **Export** with desktop Anki and AnkiConnect running. A single `asbplayer Japanese Study v2` note holds the scene media and structured study data. The exporter places comprehension and optional production in their respective Japanese subdecks, checks the returned card IDs and template ordinals, and rereads the deck assignments. It reuses the capture ID on retry. An existing capture with different study data requires an explicit edit in Anki. The exporter surfaces incompatible models before adding a note. Japanese GUI-add and update-last/update-specific are unavailable because those operations cannot guarantee these destinations or preserve an unrelated scheduled note.
+
+The preview uses the exported templates, localized role/register labels and the selected clip. Source media appears on the comprehension front and in the collapsed original scene on the production back. For file-backed captures, **Load selected scene media in preview** lets the learner decide when to encode the clip. The source URL drops credentials, fragments and query parameters, with an exception for the public video ID on YouTube watch URLs. Richer AI output and untrusted subtitle strings remain data. The renderer escapes text and assigns markup and colors locally.
+
+## Acceptance results · December 2, 2026
+
+| Area | Verification |
+| --- | --- |
+| Builds and existing behavior | Both branch workflows ran the original editor, dictionary, English manual-JSON and relay integration checks, the offline dictionary check, TypeScript compilation and their browser-specific production build. The patched upstream Study, Panel and Anki suites passed all 85 tests on each branch. |
+| Japanese contract and learning content | Fixtures cover the original どうして question with a new 言う exercise, stylized 貴様 with everyday and hostile variants, nonliteral focus, a rare title without production, and an everyday vulgar target. Checks cover both explanation languages, exact identity and chunk order, optional sections, escaped HTML, invalid readings/enums, slots and answer leakage. |
+| Editor and stale replies | Tests import a whole sentence with zero selected terms, compare manual and automatic output from the same response, delay a relay reply across a focus change, check editable fields against the preview and toggle production. Browser checks read the saved definition and study language through the extension service and switch study modes again. |
+| Installed browsers | Chromium, Brave 1.100.59 and Firefox opened the packaged options page and capture editor. The smoke exercised the offline dictionary, editable import, original media, hidden answers, keyboard and touch disclosures, light and dark cards at 320 CSS pixels, and playback ruby over a synthetic video while preserving the raw subtitle. |
+| Real desktop Anki | An installed Firefox extension exported into an empty disposable Anki 26.09.4 profile using AnkiConnect API v6. Reviewing comprehension incremented only its review count. Retrying preserved both card IDs. A second capture with production deselected created one comprehension card. Retrieved media matched the selected encoded audio and original video bytes. Both fronts and answers were also checked in the desktop Qt reviewer. |
+| Failure handling and compatibility | Mock integration covers Anki unavailable, incompatible v2 model, GUI mode, interrupted routing, duplicate-safe recovery, media/tags and English exports before and after Japanese. The implementation does not migrate v1 notes or change global deck scheduling. |
+
+The original Chromium failure read extension storage before the asynchronous preference write completed. Saves are now ordered and the smoke waits for the persisted values. On Firefox, the add-on installed successfully, but Playwright timed out tracking its privileged options document. The Firefox smoke now discovers the installed manifest URL and uses Marionette for that tab. Playwright continues to operate the editor and video page. A further touch test showed Chromium delivering the gesture to the iframe element while the hint remained closed. The preview now shares the editor origin and keeps its scriptless sandbox, with a content policy allowing inline styles and local data media. The installed Chromium and Brave tests tap the actual hint to open and close it. The export audit also found that the installed extension's AnkiConnect bridge blocked `modelTemplates` and `changeDeck`. The bridge now permits model inspection and a single-card move to either Japanese child deck.
+
+## Reproduction and scope
+
+The complete build and packaging commands are in the [Chromium/Brave workflow](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/46812597306) and [Firefox workflow](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/46812851652). After applying the branch patches and installing dependencies, run the following in the patched upstream checkout.
+
+```sh
+(cd common && pnpm test --runInBand components/japanese/Study.test.ts components/japanese/Panel.test.tsx anki/anki.test.ts)
+pnpm --filter @project/extension run compile
+pnpm --filter @project/extension run build         # Chromium / Brave branch
+pnpm --filter @project/extension run build:firefox # Firefox branch
+```
+
+From the overlay repository on Linux, run `JP_HEADFUL=1 xvfb-run -a python jp/browser-smoke.py asbplayer/extension/.output/chrome-mv3`. Set `JP_CHROMIUM_EXECUTABLE` to the Brave binary to exercise the same package there. For Firefox, run `python jp/browser-smoke.py asbplayer/extension/.output/firefox-mv2`. Use the Python dependencies and browser versions from the corresponding workflow. Set `JP_PREVIEWS` to a directory to save the four card faces. To repeat the live export test, open a new, empty disposable desktop Anki profile with AnkiConnect on port 8765 and set `JP_LIVE_ANKI_PROFILE` to its exact name. The test writes two notes and reviews one card. It checks the active profile and emptiness before exporting.
+
+Native AnkiDroid review and physical Android touch were not tested. The mobile checks use browser touch emulation. The automatic relay tests used fixture responses. Live ChatGPT and Gemini sessions and the pedagogical quality of their generated answers were not evaluated.

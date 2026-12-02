@@ -1,5 +1,7 @@
 # ASB PLAYER JSON-MANUAL
 
+For Japanese sentence mining, see the [v2 installation packages, card previews and validation results](JAPANESE_LEARNING_VALIDATION.md).
+
 Custom asbplayer extension for learning English through real subtitle scenes, then creating Anki cards with the original sentence, audio, image and one or more vocabulary terms.
 
 ## English definitions: copy prompt → paste JSON (no dictionary API)
