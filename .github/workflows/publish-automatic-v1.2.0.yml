@@ -8,216 +8,65 @@ on:
       - '.github/workflows/publish-automatic-v1.2.0.yml'
 
 permissions:
-  contents: read
+  actions: read
+  contents: write
 
 concurrency:
   group: publish-automatic-v1.2.0
   cancel-in-progress: false
 
 jobs:
-  build-current:
-    name: Build automatic-v1.2.0 (${{ matrix.browser }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 50
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - browser: chromium
-            ref: '02da89d95028cae20667a35156cc9dab2f252797'
-            command: build
-            output: chrome-mv3
-          - browser: firefox
-            ref: '6f9a24ebffdc2fff6c47c126cab576417f47ead7'
-            command: build:firefox
-            output: firefox-mv2
-    steps:
-      - name: Obter projeto personalizado
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ matrix.ref }}
-          persist-credentials: false
-
-      - name: Baixar código-fonte original
-        uses: actions/checkout@v4
-        with:
-          repository: asbplayer/asbplayer
-          ref: 2ccb722a88776958788b6b049a9e90bc675c0504
-          path: asbplayer
-          persist-credentials: false
-
-      - name: Instalar pnpm correto
-        uses: pnpm/action-setup@v4
-        with:
-          version: 11.27.0
-
-      - name: Instalar Node.js 24
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24.22.1'
-          cache: pnpm
-          cache-dependency-path: asbplayer/pnpm-lock.yaml
-
-      - name: Aplicar modificações
-        run: node apply_patch.mjs asbplayer
-
-      - name: Instalar o modelo e os dicionários automáticos
-        run: node apply_fluency_patch.mjs asbplayer
-
-      - name: Aplicar editor de múltiplas expressões
-        run: node apply_multi_patch.mjs asbplayer
-
-      - name: Aplicar consultas de dicionários em background
-        run: node apply_lookup_patch.mjs asbplayer
-
-      - name: Testar as consultas de dicionário
-        run: node tests/check-background-lookup.mjs asbplayer
-
-      - name: Integrar consultas pela ponte do Anki
-        run: node apply_bridge_patch.mjs asbplayer
-
-      - name: Testar a ponte de consultas
-        run: node tests/check-iframe-lookup.mjs asbplayer
-
-      - name: Instalar dicionários online com fallback
-        run: node apply_remote_patch.mjs asbplayer
-
-      - name: Testar ida e volta das definições pela ponte do navegador
-        run: node --experimental-strip-types tests/check-lookup-bridge.mts
-
-      - name: Verificar ausência de glossário local e fallback
-        run: node tests/check-remote-only.mjs asbplayer
-
-      - name: Testar entrada livre sem glossário
-        run: node tests/check-arbitrary-terms.mjs asbplayer
-
-      - name: Aplicar novo editor Definition
-        run: node apply_clean_patch.mjs asbplayer
-
-      - name: Validar parser WiktApi legado sem consultas online
-        run: node --experimental-strip-types tests/check-wiktapi.mts
-
-      - name: Verificar modelo ilimitado e dados dos cartões
-        run: node --experimental-strip-types tests/check-unlimited.mts
-
-      - name: Testar integração STANDS4 Phrases sem credenciais reais
-        run: node --experimental-strip-types tests/check-stands4.mts
-
-      - name: Validar seleção por dicionário e prioridade de pesquisa
-        run: node tests/check-dictionary-selection.mjs asbplayer
-
-      - name: Verificar layout, modelos e controle de áudio
-        run: node tests/check-clean-editor.mjs asbplayer
-
-      - name: Testar integração AnkiConnect
-        run: node tests/check-anki-connect.mjs asbplayer
-
-      - name: Testar campos do modelo multi-expressões
-        run: node tests/check-multi-card.mjs asbplayer
-
-      - name: Instalar dicionário manual por prompt e JSON (sem API)
-        run: node apply_manual_ai_patch.mjs asbplayer
-
-      - name: Testar JSON manual original antes da automação
-        run: node --experimental-strip-types tests/check-manual-ai.mts asbplayer
-
-      - name: Integrar automação do Tab Relay
-        run: node apply_json_relay_patch.mjs asbplayer
-
-      - name: Verificar relay através do iframe do editor
-        run: node --experimental-strip-types tests/check-json-relay.mts asbplayer
-
-      - name: Install offline Japanese dictionary and editor
-        run: |
-          npm ci --prefix jp --ignore-scripts
-          node jp/install.mjs asbplayer
-          node jp/check-dictionary.mjs asbplayer
-
-      - name: Instalar dependências
-        working-directory: asbplayer
-        run: pnpm install --frozen-lockfile
-
-      - name: Test Japanese study and Anki exports
-        working-directory: asbplayer/common
-        run: pnpm test --runInBand components/japanese/Study.test.ts anki/anki.test.ts
-
-      - name: Conferir TypeScript
-        working-directory: asbplayer
-        run: pnpm --filter @project/extension run compile
-
-      - name: Compilar extensão
-        working-directory: asbplayer
-        run: pnpm --filter @project/extension run ${{ matrix.command }}
-
-      - name: Validar manifesto
-        run: test -s asbplayer/extension/.output/${{ matrix.output }}/manifest.json
-
-      - name: Check installed Chromium extension
-        if: matrix.browser == 'chromium'
-        run: |
-          python -m pip install playwright==1.58.0
-          python -m playwright install chromium
-          python jp/browser-smoke.py asbplayer/extension/.output/chrome-mv3
-
-      - name: Package extension ZIP
-        working-directory: asbplayer/extension/.output/${{ matrix.output }}
-        run: zip -qr "$RUNNER_TEMP/asbplayer-automatic-v1.2.0-${{ matrix.browser }}.zip" .
-
-      - name: Upload packaged extension
-        uses: actions/upload-artifact@v4
-        with:
-          name: automatic-v1.2.0-${{ matrix.browser }}
-          path: ${{ runner.temp }}/asbplayer-automatic-v1.2.0-${{ matrix.browser }}.zip
-          if-no-files-found: error
-          retention-days: 14
-
-  release-current:
-    name: Publish automatic-v1.2.0
-    needs: build-current
+  replace-approved-assets:
+    name: Replace existing v1.2.0 assets with tested Japanese Learning v2
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    timeout-minutes: 10
     steps:
-      - name: Download compiled ZIPs
-        uses: actions/download-artifact@v4
-        with:
-          pattern: 'automatic-v1.2.0-*'
-          path: release-assets
-          merge-multiple: true
-
-      - name: Publish release
+      - name: Download, validate and replace approved archives
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+        shell: bash
         run: |
           set -euo pipefail
-          test -s release-assets/asbplayer-automatic-v1.2.0-chromium.zip
-          test -s release-assets/asbplayer-automatic-v1.2.0-firefox.zip
-          unzip -tq release-assets/asbplayer-automatic-v1.2.0-chromium.zip
-          unzip -tq release-assets/asbplayer-automatic-v1.2.0-firefox.zip
-          if gh release view 'automatic-v1.2.0' >/dev/null 2>&1; then
-            echo 'Release already exists; leaving it unchanged.'
-            exit 0
-          fi
+          tag=automatic-v1.2.0
+          test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .id)" = 465503796
+          test "$(gh api "repos/$GH_REPO/actions/runs/46812597306" --jq '.conclusion + " " + .head_sha')" = 'success d39ff6bd471719253b8d0645a1a5c2924c246584'
+          test "$(gh api "repos/$GH_REPO/actions/runs/46812851652" --jq '.conclusion + " " + .head_sha')" = 'success 392dbfc2700e361c9ac0259ee714f8d1acfe6b42'
+          mkdir -p release-assets
+          chromium=release-assets/asbplayer-automatic-v1.2.0-chromium.zip
+          firefox=release-assets/asbplayer-automatic-v1.2.0-firefox.zip
+          gh api "repos/$GH_REPO/actions/artifacts/15570893943/zip" > "$chromium"
+          gh api "repos/$GH_REPO/actions/artifacts/15571488460/zip" > "$firefox"
+          printf '%s  %s\n' 'a4f1eda0b3a1a7021357e0e2cad2a540ab3ae5e7235c7867f08ba56bfdae73b6' "$chromium" '6ef0531af98e6163c207a70fb3d3e2a865fdc1e9d7c1bc57a46e7203309f22eb' "$firefox" | sha256sum -c -
+          for zip in "$chromium" "$firefox"; do
+            unzip -tq "$zip"
+            unzip -p "$zip" manifest.json | jq -e '.manifest_version and .name' >/dev/null
+          done
           cat > release-notes.md <<'EOF'
-          Atualização de estudo de japonês baseada na versão v1.1.0. Inclui seleção independente do idioma estudado e das definições, furigana offline configurável, editor contextual de vocabulário e gramática, importação JSON e modelo Anki exclusivo com cards de compreensão e produção opcional. Mantém o modelo de inglês separado.
+          Atualização da release existente v1.2.0 (02/12/2026): substituição dos arquivos de instalação pelos builds aprovados do Japanese Learning v2, sem criar uma nova release.
 
-          A compilação verifica o dicionário, os testes de estudo e exportação Anki, TypeScript e os manifestos de ambos os navegadores, além de um teste de instalação e reprodução no Chromium. A integração com serviços de IA e o uso em um Anki real não são cobertos integralmente por esses testes.
+          ## Novidades
+          - Estudo de frases completas, foco opcional, JSON ja-2, decomposição visual e estruturas reutilizáveis.
+          - Cards Comprehension e Production, explicações expansíveis, variantes naturais por registro e furigana offline.
+          - Exportação para os subdecks Japanese::Comprehension e Japanese::Production, prevenção de duplicatas e preservação da mídia.
+          - Pré-visualização de cards, modos Manual e Automatic e funcionalidade de inglês preservada.
+
+          ## Validação
+          85/85 testes das suítes de japonês, editor e Anki em cada branch; compilação e testes de instalação aprovados no Chromium, Brave e Firefox. A exportação em Anki Desktop real foi documentada com Firefox. AnkiDroid nativo e sessões reais de ChatGPT/Gemini ainda não foram validados.
 
           ## Downloads e instalação
-
           - **Brave / Chrome:** baixe o ZIP chromium, extraia, abra brave://extensions ou chrome://extensions, ative o modo de desenvolvedor e carregue a pasta sem compactação.
-          - **Firefox:** baixe o ZIP firefox. Como esta compilação não é assinada pela Mozilla, use about:debugging > This Firefox > Load Temporary Add-on, selecione o manifest.json da pasta extraída. A instalação temporária termina ao reiniciar o Firefox.
+          - **Firefox:** baixe o ZIP firefox, extraia e selecione manifest.json em about:debugging > This Firefox > Load Temporary Add-on. Instalação temporária, não assinada.
 
-          ## Código-fonte
-          - Chromium: 02da89d95028cae20667a35156cc9dab2f252797
-          - Firefox: 6f9a24ebffdc2fff6c47c126cab576417f47ead7
+          ## Código-fonte dos arquivos publicados
+          - Chromium: d39ff6bd471719253b8d0645a1a5c2924c246584
+          - Firefox: 392dbfc2700e361c9ac0259ee714f8d1acfe6b42
+          - [Relatório de validação](https://github.com/oyayasu/asbplayer-clip-editor/blob/main/JAPANESE_LEARNING_VALIDATION.md)
 
-          Projeto derivado do asbplayer (AGPL-3.0-or-later). Não é um lançamento da extensão upstream nem uma publicação nas lojas de extensões.
+          A tag original foi preservada; os commits acima identificam exatamente os ZIPs atualizados. Projeto derivado do asbplayer (AGPL-3.0-or-later), não publicado nas lojas de extensões.
           EOF
-          gh release create 'automatic-v1.2.0' release-assets/*.zip \
-            --target '02da89d95028cae20667a35156cc9dab2f252797' \
-            --title 'v1.2.0 — Japanese Study Support' \
-            --notes-file release-notes.md \
-            --latest=true
-
+          gh release upload "$tag" "$chromium" "$firefox" --clobber
+          gh release edit "$tag" --notes-file release-notes.md
+          gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.assets[] | [.name, .size, .digest] | @tsv'
+          test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.assets[] | select(.name=="asbplayer-automatic-v1.2.0-chromium.zip") | .digest')" = 'sha256:a4f1eda0b3a1a7021357e0e2cad2a540ab3ae5e7235c7867f08ba56bfdae73b6'
+          test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.assets[] | select(.name=="asbplayer-automatic-v1.2.0-firefox.zip") | .digest')" = 'sha256:6ef0531af98e6163c207a70fb3d3e2a865fdc1e9d7c1bc57a46e7203309f22eb'
