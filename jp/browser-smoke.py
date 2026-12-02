@@ -57,12 +57,12 @@ def firefox_options():
 
 with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     if 'firefox' in root.name:
-        ctx=pw.firefox.launch_persistent_context(profile,headless=True,args=['--marionette','-start-debugger-server','6139'],
+        ctx=pw.firefox.launch_persistent_context(profile,has_touch=True,headless=True,args=['--marionette','-start-debugger-server','6139'],
             firefox_user_prefs={'devtools.debugger.remote-enabled':True,'devtools.debugger.prompt-connection':False,
             'xpinstall.signatures.required':False})
         evaluate=firefox_options()
     else:
-        ctx = pw.chromium.launch_persistent_context(profile,channel='chromium',headless=True,ignore_default_args=['--disable-extensions'],
+        ctx = pw.chromium.launch_persistent_context(profile,has_touch=True,channel='chromium',executable_path=os.getenv('JP_CHROMIUM_EXECUTABLE'),headless=True,ignore_default_args=['--disable-extensions'],
             args=['--disable-extensions-except='+str(root),'--load-extension='+str(root)])
         worker=ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
         base=worker.url.rsplit('/',1)[0]
@@ -85,18 +85,26 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     msg = {'sender':'asbplayer-extension-to-video','message':{'command':'show-anki-ui','subtitleFileName':'sample.srt','word':'','text':sentence,
         'subtitle':{'text':sentence,'start':10,'end':2000,'originalStart':10,'originalEnd':2000,'track':0},'surroundingSubtitles':[]}}
     msg['message']['surroundingSubtitles']=[msg['message']['subtitle']]
-    for attempt in range(10):
-        evaluate("""async (m)=>{const [t]=await (globalThis.browser??chrome).tabs.query({url:'https://example.org/*'});
-            try{await (globalThis.browser??chrome).tabs.sendMessage(t.id,m);}catch{}}""",msg)
-        page.wait_for_timeout(700)
-        if page.locator('iframe.asbplayer-ui-frame').count(): break
-    for attempt in range(40):
-        frame=next((f for f in page.frames if f!=page.main_frame and f.get_by_label('Study language').count()),None)
-        if frame: break
-        page.wait_for_timeout(250)
-    if frame is None:
-        print([(f.url,f.title(),f.locator('body').inner_text()[:400]) for f in page.frames],flush=True)
-        raise AssertionError('Japanese editor did not mount')
+    msg['message'].update({
+        'image':{'extension':'webm','base64':Path(__file__).with_name('fixture.webm.b64').read_text().strip()},
+        'audio':{'extension':'mp3','paddingStart':0,'paddingEnd':0,'start':10,'end':210,
+                 'base64':''.join(Path(__file__).with_name('fixture.mp3.b64').read_text().split())}
+    })
+    def open_editor():
+        for attempt in range(10):
+            evaluate("""async (m)=>{const [t]=await (globalThis.browser??chrome).tabs.query({url:'https://example.org/*'});
+                try{await (globalThis.browser??chrome).tabs.sendMessage(t.id,m);}catch{}}""",msg)
+            page.wait_for_timeout(700)
+            if page.locator('iframe.asbplayer-ui-frame').count(): break
+        for attempt in range(40):
+            frame=next((f for f in page.frames if f!=page.main_frame and f.get_by_label('Study language').count()),None)
+            if frame: break
+            page.wait_for_timeout(250)
+        if frame is None:
+            print([(f.url,f.title(),f.locator('body').inner_text()[:400]) for f in page.frames],flush=True)
+            raise AssertionError('Japanese editor did not mount')
+        return frame
+    frame=open_editor()
     study=frame.get_by_label('Study language')
     expect(study).to_be_enabled(timeout=20000)
     study.select_option('Japanese')
@@ -110,6 +118,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     expect(toggle).to_be_checked()
     card=frame.frame_locator('iframe[title="Japanese card preview"]')
     expect(card.locator('.translation')).to_have_count(0)
+    expect(card.locator('audio[controls]')).to_have_count(1)
+    expect(card.locator('.image video')).to_have_count(1)
     frame.get_by_role('button',name='Show back').click()
     expect(card.locator('.chunk')).to_have_count(5)
     card.locator('summary').filter(has_text='Demonstrativos').press('Enter')
@@ -138,6 +148,11 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
             review.screenshot(path=folder/(name+'.png'),full_page=True)
         review.close()
 
+    expect(card.locator('audio, img, video')).to_have_count(0)
+    hint=card.locator('summary').filter(has_text='Pista')
+    hint.tap()
+    expect(card.get_by_text(data['production']['target'],exact=True)).to_be_visible()
+    hint.tap()
     check_face('production-front')
     frame.get_by_role('button',name='Show back').click()
     expect(card.locator('.register').first).to_be_visible()
@@ -148,6 +163,15 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     frame.get_by_role('button',name='Show front').click()
     expect(card.locator('.chunk')).to_have_count(0)
     check_face('comprehension-front')
+    if os.getenv('JP_LIVE_ANKI_PROFILE'):
+        from live_anki import verify_export
+        verify_export(frame,open_editor,msg,data,os.environ['JP_LIVE_ANKI_PROFILE'])
+        frame=open_editor()
+        frame.locator('summary').filter(has_text='Import or edit Japanese JSON').click()
+        frame.get_by_label('Japanese JSON',exact=True).fill(json.dumps(data,ensure_ascii=False))
+        frame.get_by_role('button',name='Apply JSON',exact=True).click()
+        study=frame.get_by_label('Study language')
+        toggle=frame.get_by_label('Include production card')
     toggle.uncheck()
     expect(frame.get_by_label('Card preview').locator('option')).to_have_count(1)
     frame.get_by_label('Definition language').select_option('en-US')

@@ -5,8 +5,12 @@ import {blank,contract,exercise,type Identity,type Study} from './Contract';
 import {focusTerms,parseStudy,prompt} from './Study';
 import {japaneseModel,noteFields,preview,decks} from './Cards';
 import {Fields} from './Fields';
+import type {AudioClip} from '@project/common/audio-clip';
+import type {MediaFragment} from '@project/common';
+import {escapeHtml} from './Readings';
 export type Service=(message:any)=>Promise<any>;
-type Props={sentence:string;initialTerm:string;prefs:Preferences;save:(p:Preferences)=>void;service:Service;
+type MediaProps={audioClip?:AudioClip;image?:MediaFragment;fileBacked?:boolean;source?:string};
+type Props=MediaProps & {sentence:string;initialTerm:string;prefs:Preferences;save:(p:Preferences)=>void;service:Service;
     relay?:(v:{provider:string;prompt:string})=>Promise<{ok:boolean;response?:string;error?:string}>;
     onFields:(fields:Record<string,string>|null)=>void};
 function saved(k:string,d:string){try{return localStorage.getItem(k)||d;}catch{return d;}}
@@ -21,6 +25,13 @@ export default function Panel(props:Props){
     const [provider,setProvider]=useState(()=>saved('asb-json-relay-provider','chatgpt'));
     const [notice,setNotice]=useState('');
     const invalidate=()=>setNotice('Capture settings changed. Review a new analysis before exporting.');
+    const lastSentence=useRef(sentence);
+    useEffect(()=>{
+        if(lastSentence.current!==sentence){
+            lastSentence.current=sentence;
+            setNotice('Sentence changed. Review a new analysis before exporting.');
+        }
+    },[sentence]);
     return <Box sx={{display:'grid',gap:1.5,my:2}}>
         <label>Definition language <select value={definitionLanguage} onChange={e=>{invalidate();persist('asb-json-definition-language',e.target.value);save({...prefs,definition:e.target.value as Preferences['definition']});}}>
             <option value="pt-BR">Português (BR)</option><option value="en-US">English (US)</option></select></label>
@@ -37,7 +48,7 @@ export default function Panel(props:Props){
         <Analysis key={JSON.stringify([identity,mode,provider])} {...props} id={identity} mode={mode} provider={provider} applied={()=>setNotice('')}/>
     </Box>;
 }
-function Analysis({prefs,service,relay,onFields,id,mode,provider,applied}:Props&{id:Identity;mode:string;provider:string;applied:()=>void}){
+function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...media}:Props&{id:Identity;mode:string;provider:string;applied:()=>void}){
     const [draft,setDraft]=useState<Study>(()=>({...blank(contract),...id,chunks:[{text:id.sentence,role:'other',gloss:''}],
         focusNotes:id.focusTerms.map(term=>({term,sourceForm:'',explanation:'',reading:''}))}));
     const [local,setLocal]=useState<Token[][]>([]);
@@ -108,7 +119,39 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied}:Props&
         {fields&&!editingRaw&&<section><label>Card preview <select value={idx} onChange={e=>setFace(Number(e.target.value))}>
             <option value={0}>Comprehension</option>{production&&<option value={1}>Production</option>}</select></label>{' '}
             <Button onClick={()=>setBack(!back)}>{back?'Show front':'Show back'}</Button>
-            <iframe title="Japanese card preview" sandbox="" style={{width:'100%',height:'17rem',border:0}}
-                srcDoc={'<meta name="viewport" content="width=device-width"><style>'+japaneseModel.css+'@media(prefers-color-scheme:dark){.card{background:#222;color:#eee;--q:#d1aff3;--e:#93cdf4;--p:#edc272;--a:#9ed7a3;--end:#f3a9c8}}</style><body class="card">'+preview(template,fields)}/></section>}
+            <CardPreview {...media} fields={fields} template={template}/></section>}
     </Box>;
+}
+
+function CardPreview({fields,template,image,audioClip,fileBacked,source}:MediaProps & {fields:Record<string,string>;template:string}){
+    const [loadFileMedia,setLoadFileMedia]=useState(false);
+    const [media,setMedia]=useState({Audio:'',Image:''});
+    const [error,setError]=useState('');
+    useEffect(()=>{
+        let current=true;
+        setMedia({Audio:'',Image:''});
+        setError('');
+        if(fileBacked && !loadFileMedia)return;
+        async function load(){
+            const [audio,picture]=await Promise.all([audioClip?.base64(),image?.dataUrl()]);
+            if(!current)return;
+            const mime=audioClip?.extension==='mp3'?'audio/mpeg':'audio/webm';
+            setMedia({
+                Audio:audio?'<audio controls preload="none" src="data:'+mime+';base64,'+escapeHtml(audio)+'"></audio>':'',
+                Image:picture?(image?.extension==='webm'?'<video controls preload="metadata" src="'+escapeHtml(picture)+'"></video>':
+                    '<img alt="" src="'+escapeHtml(picture)+'">'):''
+            });
+        }
+        void load().catch(e=>{if(current)setError('Media preview: '+String(e.message||e));});
+        return ()=>{current=false;};
+    },[audioClip,image,fileBacked,loadFileMedia]);
+    return <>
+        {fileBacked && (image||audioClip) && !loadFileMedia &&
+            <Button onClick={()=>setLoadFileMedia(true)}>Load selected scene media in preview</Button>}
+        {error && <small role="alert">{error}</small>}
+        <iframe title="Japanese card preview" sandbox="" style={{width:'100%',height:'17rem',border:0}}
+            srcDoc={'<!doctype html><meta name="viewport" content="width=device-width"><style>'+japaneseModel.css+
+            'audio{max-width:100%}@media(prefers-color-scheme:dark){.card{background:#222;color:#eee;--q:#d1aff3;--e:#93cdf4;--p:#edc272;--a:#9ed7a3;--end:#f3a9c8}}</style><body class="card">'+
+            preview(template,{...fields,...media,Source:escapeHtml(source||'')})}/>
+    </>;
 }
