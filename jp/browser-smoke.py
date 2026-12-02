@@ -1,5 +1,8 @@
-"""Run against a compiled unpacked Chromium extension with Playwright Chromium."""
+"""Exercise the packaged extension in a disposable Chromium or Firefox profile."""
 import json
+import os
+import subprocess
+import time
 import sys
 import tempfile
 from pathlib import Path
@@ -8,28 +11,66 @@ from playwright.sync_api import sync_playwright, expect
 root = Path(sys.argv[1]).resolve()
 data=json.loads(Path(__file__).with_name('fixtures').joinpath('question.json').read_text())
 sentence=data['sentence']
+def eventually(read, expected, seconds=10):
+    deadline = time.monotonic() + seconds
+    while True:
+        actual = read()
+        if actual == expected:
+            return
+        if time.monotonic() >= deadline:
+            raise AssertionError(f"Expected {expected!r}, last observed {actual!r}")
+        time.sleep(.1)
+
+
+def firefox_options():
+    # Playwright does not attach to Gecko's privileged extension document.
+    # Marionette controls that tab; Playwright still drives the real content/editor frames.
+    from marionette_driver.marionette import Marionette
+    module = next((root.parents[2]/'node_modules/.pnpm').glob('web-ext@*/node_modules/web-ext/lib/firefox/remote.js'))
+    addon_id = json.loads((root/'manifest.json').read_text())['browser_specific_settings']['gecko']['id']
+    script = f"""
+        import {{connectWithMaxRetries}} from {json.dumps(module.resolve().as_uri())};
+        const client = await connectWithMaxRetries({{port:6139}});
+        try {{
+            await client.installTemporaryAddon(process.argv[1]);
+            const addon = await client.getInstalledAddon(process.argv[2]);
+            console.log(addon.manifestURL);
+        }} finally {{ client.disconnect(); }}
+    """
+    lines = subprocess.check_output(['node','--input-type=module','-e',script,str(root),addon_id],text=True).splitlines()
+    manifest_url = next(line for line in lines if line.startswith('moz-extension://'))
+    driver = Marionette()
+    driver.start_session()
+    url = manifest_url.rsplit('/',1)[0]+'/options.html'
+    driver.navigate(url)
+    assert driver.get_url() == url
+
+    def evaluate(expression, arg):
+        result = driver.execute_async_script(
+            'const done=arguments[1]; Promise.resolve(('+expression+')(arguments[0])).then('
+            'value=>done({value}),error=>done({error:String(error)}))',script_args=[arg],sandbox=None)
+        if 'error' in result:
+            raise AssertionError(result['error'])
+        return result.get('value')
+    return evaluate
+
+
 with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     if 'firefox' in root.name:
-        import subprocess,uuid
-        uid=str(uuid.uuid4())
-        aid=json.loads((root/'manifest.json').read_text())['browser_specific_settings']['gecko']['id']
-        ctx=pw.firefox.launch_persistent_context(profile,headless=True,args=['-start-debugger-server','6139'],
+        ctx=pw.firefox.launch_persistent_context(profile,headless=True,args=['--marionette','-start-debugger-server','6139'],
             firefox_user_prefs={'devtools.debugger.remote-enabled':True,'devtools.debugger.prompt-connection':False,
-            'xpinstall.signatures.required':False,'extensions.webextensions.uuids':json.dumps({aid:uid})})
-        remote=next((root.parents[2]/'node_modules/.pnpm').glob('web-ext@*/node_modules/web-ext/lib/firefox/remote.js')).resolve().as_uri()
-        subprocess.run(['node','--input-type=module','-e','import {connectWithMaxRetries} from '+json.dumps(remote)+
-            '; const c=await connectWithMaxRetries({port:6139});await c.installTemporaryAddon('+json.dumps(str(root))+');process.exit(0)'],check=True)
-        base='moz-extension://'+uid
+            'xpinstall.signatures.required':False})
+        evaluate=firefox_options()
     else:
         ctx = pw.chromium.launch_persistent_context(profile,channel='chromium',headless=True,ignore_default_args=['--disable-extensions'],
             args=['--disable-extensions-except='+str(root),'--load-extension='+str(root)])
         worker=ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
         base=worker.url.rsplit('/',1)[0]
-    ext=ctx.new_page()
-    ext.goto(base+'/options.html',wait_until='domcontentloaded')
-    worker=ext
+        ext=ctx.new_page()
+        ext.goto(base+'/options.html',wait_until='domcontentloaded')
+        evaluate=ext.evaluate
     def service(message):
-        return ext.evaluate('(m)=>(globalThis.browser??chrome).runtime.sendMessage({...m,action:"ASB_JAPANESE"})', message)
+        return evaluate('(m)=>(globalThis.browser??chrome).runtime.sendMessage({...m,action:"ASB_JAPANESE"})', message)
     assert service({'op':'prefs'})['prefs']['study']=='English'
     ctx.set_offline(True)
     tokens=service({'op':'read','texts':['食べる',sentence]})['tokens']
@@ -45,7 +86,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
         'subtitle':{'text':sentence,'start':10,'end':2000,'originalStart':10,'originalEnd':2000,'track':0},'surroundingSubtitles':[]}}
     msg['message']['surroundingSubtitles']=[msg['message']['subtitle']]
     for attempt in range(10):
-        worker.evaluate("""async (m)=>{const [t]=await (globalThis.browser??chrome).tabs.query({url:'https://example.org/*'});
+        evaluate("""async (m)=>{const [t]=await (globalThis.browser??chrome).tabs.query({url:'https://example.org/*'});
             try{await (globalThis.browser??chrome).tabs.sendMessage(t.id,m);}catch{}}""",msg)
         page.wait_for_timeout(700)
         if page.locator('iframe.asbplayer-ui-frame').count(): break
@@ -77,11 +118,49 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     frame.get_by_role('button',name='Show front').click()
     expect(card.locator('.cue')).to_have_text(data['production']['cue'])
     expect(card.locator('[lang=ja]').filter(has_text=data['production']['answer']['ja'])).to_have_count(0)
+    def check_face(name, dark=False):
+        doc=frame.locator('iframe[title="Japanese card preview"]').get_attribute('srcdoc')
+        review=ctx.new_page()
+        review.set_viewport_size({'width':320,'height':640})
+        review.emulate_media(color_scheme='dark' if dark else 'light')
+        review.set_content(doc)
+        assert review.evaluate('document.documentElement.scrollWidth <= innerWidth'), name
+        if name=='comprehension-front':
+            expect(review.locator('ruby rt').first).to_be_hidden()
+            review.locator('summary').first.press('Enter')
+            expect(review.locator('ruby rt').first).to_be_visible()
+            review.locator('summary').first.press('Enter')
+        if name=='production-back':
+            expect(review.get_by_text(data['production']['answer']['ja'],exact=True).first).to_be_visible()
+        if os.getenv('JP_PREVIEWS'):
+            folder=Path(os.environ['JP_PREVIEWS'])
+            folder.mkdir(parents=True,exist_ok=True)
+            review.screenshot(path=folder/(name+'.png'),full_page=True)
+        review.close()
+
+    check_face('production-front')
+    frame.get_by_role('button',name='Show back').click()
+    expect(card.locator('.register').first).to_be_visible()
+    check_face('production-back', dark=True)
+    frame.get_by_label('Card preview').select_option('0')
+    expect(card.locator('.chunk')).to_have_count(5)
+    check_face('comprehension-back', dark=True)
+    frame.get_by_role('button',name='Show front').click()
+    expect(card.locator('.chunk')).to_have_count(0)
+    check_face('comprehension-front')
     toggle.uncheck()
     expect(frame.get_by_label('Card preview').locator('option')).to_have_count(1)
     frame.get_by_label('Definition language').select_option('en-US')
     expect(frame.get_by_label('Natural translation')).to_have_value('')
-    assert service({'op':'prefs'})['prefs']['definition']=='en-US'
+    def persisted():
+        prefs=service({'op':'prefs'})['prefs']
+        return prefs['study'],prefs.get('definition')
+    eventually(persisted, ('Japanese','en-US'))
+    study.select_option('English')
+    eventually(persisted, ('English','en-US'))
+    study.select_option('Japanese')
+    expect(frame.get_by_label('Definition language')).to_have_value('en-US')
+    eventually(persisted, ('Japanese','en-US'))
     print('PASS installed extension: offline readings, whole sentence, two previews, default production, toggle, identity change.')
     # A synthetic video exercises the real video binding and subtitle overlay.
     from base64 import b64decode
@@ -96,7 +175,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     service({'op':'save','prefs':{**prefs,'mode':'full','size':65}})
     subtitle={'text':'食べる','start':0,'end':10000,'originalStart':0,'originalEnd':10000,'track':0}
     def video_command(command):
-        return worker.evaluate("""async (message)=>{const [t]=await (globalThis.browser??chrome).tabs.query({url:'https://example.net/*'});
+        return evaluate("""async (message)=>{const [t]=await (globalThis.browser??chrome).tabs.query({url:'https://example.net/*'});
             try{return await (globalThis.browser??chrome).tabs.sendMessage(t.id,{sender:'asbplayer-extension-to-video',src:'https://example.net/fixture.webm',message})}catch{return null}}""",command)
     for attempt in range(30):
         if video_command({'command':'request-subtitles'}) is not None: break

@@ -10,7 +10,7 @@ export function prompt(identity:Identity) {
         'Preserve theatrical, archaic, exaggerated, regional and character-specific language in comprehension. For production, create ONE new real-life situation using a transferable target, not a reverse translation. State relationship, intention and requested register; no Japanese answer on the cue. Keep the hint short. Give a primary answer plus plausible variants with who/when/how their force changes. Distinguish register from attitude. Preserve hostile intent when relevant. Include genuinely used very casual, slang, vulgar and aggressive speech without sanitizing. Do not equate casual with rude. Adapt fictional forms to natural casual and polite Japanese when appropriate; do not invent insults or force all registers.',
         'If there is no useful natural exercise set production to null and optionally explain productionReason. Empty optional strings/lists are fine. Use native Anki hiragana syntax for reliable readings, e.g. 食[た]べる. Do not guess.',
         'Role codes: '+roles.join(', ')+'. Register codes for production: '+registers.join(', ')+'. For comprehension register use a short localized description.',
-        'Shape (illustrative empty values): '+JSON.stringify({...blank(contract,true),...identity}),
+        'Shape (illustrative empty values): '+JSON.stringify(blank(contract,true)),
         'Quoted DATA: '+JSON.stringify(identity)].join('\n');
 }
 export function parseStudy(raw:string,id:Identity):Study {
@@ -43,7 +43,10 @@ export function parseStudy(raw:string,id:Identity):Study {
     if(s.production){
         const p=s.production;
         check(p.answer,'production.answer');
-        if(p.cue.includes(p.answer.ja)||p.target.includes(p.answer.ja)||p.situation.includes(p.answer.ja))throw Error('production.cue/target/situation: reveals the full answer');
+        for (const response of [p.answer, ...p.variants]) {
+            if ([p.cue,p.target,p.situation].some(front=>front.includes(response.ja)))
+                throw Error('production.cue/target/situation: reveals a full answer');
+        }
         p.variants.forEach((x,i)=>check(x,'production.variants['+i+']'));
     }
     return s;

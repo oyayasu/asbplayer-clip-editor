@@ -44,3 +44,17 @@ test('no useful exercise, English explanations, editable ruby, hostile input and
     expect(renderReading(corrected('食べる','食[た]べる',t),{...defaults,mode:'full'})).toContain('たべる');
     expect(parseNotation('本 を 読む','本[ほん] を 読[よ]む').map(x=>x.text).join('')).toBe('本 を 読む');
 });
+
+test('keeps genuine leading whitespace in readings and rejects a variant given away by the hint',()=>{
+    const raw='  本 を 読む';
+    const reading=notation([{text:'  '},{text:'本',reading:'ほん'},{text:' を '},{text:'読む',reading:'よむ'}]);
+    expect(parseNotation(raw,reading).map(t=>t.text).join('')).toBe(raw);
+    expect(()=>parse({...question,production:{...question.production,target:question.production.variants[0].ja}})).toThrow('reveals');
+});
+
+test('distinct YouTube captures retain the public video ID and discard credentials',async()=>{
+    const {sourceUrl}=await import('./Export');
+    expect(sourceUrl('https://name:secret@www.youtube.com/watch?v=abcdefgh123&token=private#secret'))
+        .toBe('https://www.youtube.com/watch?v=abcdefgh123');
+    expect(sourceUrl('https://example.org/film?token=secret#private')).toBe('https://example.org/film');
+});

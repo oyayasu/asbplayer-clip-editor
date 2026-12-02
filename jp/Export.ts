@@ -5,17 +5,24 @@ export const captureId=(identity:string)=>uuid(identity,'b0f6239b-8182-4ec0-ba79
 export function sourceUrl(value:string|undefined){
     if(!value)return '';
     try{const u=new URL(value);if(!['http:','https:'].includes(u.protocol))return '';
-        u.username='';u.password='';u.search='';return u.href.split('?')[0];
+        const video = u.searchParams.get('v');
+        u.username='';u.password='';u.search='';u.hash='';
+        if (['youtube.com','www.youtube.com','m.youtube.com'].includes(u.hostname) &&
+            u.pathname === '/watch' && video && /^[a-zA-Z0-9_-]{11}$/.test(video)) u.searchParams.set('v',video);
+        return u.href;
     }catch{return '';}
 }
 export async function exportJapanese(action:Action,fields:Record<string,string>,add:()=>Promise<number>):Promise<number>{
     const modelName=japaneseModel.modelName;
     if(!fields.CaptureId||!fields.Original||!fields.Translation||!fields.StudyData)throw Error('Incomplete Japanese capture.');
     const models:string[]=await action('modelNames');
-    if(!models.includes(modelName))await action('createModel',japaneseModel);
+    if(!models.includes(modelName)){
+        try { await action('createModel',japaneseModel); }
+        catch(error){ if(!(await action('modelNames')).includes(modelName))throw error; }
+    }
     const names=await action('modelFieldNames',{modelName});
     const templates=await action('modelTemplates',{modelName});
-    if(JSON.stringify(names)!==JSON.stringify(japaneseModel.inOrderFields)||Object.keys(templates).length!==2||
+    if(JSON.stringify(names)!==JSON.stringify(japaneseModel.inOrderFields)||JSON.stringify(Object.keys(templates))!==JSON.stringify(japaneseModel.cardTemplates.map(t=>t.Name))||
         japaneseModel.cardTemplates.some(t=>templates[t.Name]?.Front.trim()!==t.Front || templates[t.Name]?.Back.trim()!==t.Back))
         throw Error(modelName+': incompatible fields or templates. Inspect this model in Anki before exporting.');
     const existing=await action('deckNames');
@@ -30,9 +37,9 @@ export async function exportJapanese(action:Action,fields:Record<string,string>,
     try {
         const [note]=await action('notesInfo',{notes:[id]});
         if(note?.modelName!==modelName||note.fields.CaptureId.value!==fields.CaptureId)throw Error('Capture identity mismatch.');
+        cardIds=note.cards;
         if(note.fields.StudyData.value!==fields.StudyData || note.fields.ProductionCue.value!==(fields.ProductionCue||''))
             throw Error('This capture already exists with different study data. Edit it in Anki.');
-        cardIds=note.cards;
         const expected=fields.ProductionCue?2:1;
         const inspect=async()=>{
             const cards:any[]=await action('cardsInfo',{cards:cardIds});

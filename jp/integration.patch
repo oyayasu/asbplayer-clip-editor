@@ -169,7 +169,7 @@ index c1ca2726..ded93a6a 100644
              setImported(null);
              setResponse('');
 diff --git a/common/components/AnkiDialog.tsx b/common/components/AnkiDialog.tsx
-index 40fa9f54..63463a3a 100755
+index 40fa9f54..a0183c0f 100755
 --- a/common/components/AnkiDialog.tsx
 +++ b/common/components/AnkiDialog.tsx
 @@ -50,6 +50,9 @@ import CardSelectView from '@project/common/components/CardSelectView';
@@ -198,7 +198,7 @@ index 40fa9f54..63463a3a 100755
      jsonRelayRequest,
  }: AnkiDialogProps) => {
      const classes = useStyles();
-@@ -271,6 +276,28 @@ const AnkiDialog = ({
+@@ -271,6 +276,34 @@ const AnkiDialog = ({
      }, []);
      const { t } = useTranslation();
  
@@ -206,11 +206,12 @@ index 40fa9f54..63463a3a 100755
 +    const [jpFields,setJpFields]=useState<Record<string,string>|null>(null);
 +    const [jpReady,setJpReady]=useState(false);
 +    const [jpError,setJpError]=useState('');
++    const pendingJpSave = useRef(Promise.resolve());
 +    useEffect(()=>{
 +        if(!japaneseService||!open)return;
 +        let current=true;
 +        setJpReady(false);
-+        japaneseService({op:'prefs'}).then(result=>{
++        pendingJpSave.current.then(() => japaneseService({op:'prefs'})).then(result=>{
 +            if(!current)return;
 +            if(result.error)throw Error(result.error);
 +            setJpPrefs(preferences(result.prefs));setJpReady(true);
@@ -219,7 +220,12 @@ index 40fa9f54..63463a3a 100755
 +    },[japaneseService,open]);
 +    const saveJpPrefs=(value:Preferences)=>{
 +        const prefs=preferences(value);setJpPrefs(prefs);
-+        void japaneseService?.({op:'save',prefs}).then(r=>{if(r.error)throw Error(r.error);}).catch(e=>setJpError(String(e.message||e)));
++        if (!japaneseService) return;
++        pendingJpSave.current = pendingJpSave.current.then(async () => {
++            const response = await japaneseService({op:'save', prefs});
++            if (response.error) throw Error(response.error);
++            setJpError('');
++        }).catch(error => setJpError(String(error.message || error)));
 +    };
 +    const japanese=!!japaneseService && jpPrefs.study==='Japanese';
 +    const jpCapture=captureId(JSON.stringify([card.subtitleFileName,sourceUrl(card.url),card.subtitle.originalStart,
@@ -227,7 +233,7 @@ index 40fa9f54..63463a3a 100755
      const buildExportParams = useCallback(
          (mode: AnkiExportMode, noteId?: number): ExportParams => ({
              text,
-@@ -284,11 +311,12 @@ const AnkiDialog = ({
+@@ -284,11 +317,12 @@ const AnkiDialog = ({
              source,
              url,
              customFieldValues,
@@ -241,7 +247,7 @@ index 40fa9f54..63463a3a 100755
      );
  
      if (stateRef) {
-@@ -776,7 +804,7 @@ const AnkiDialog = ({
+@@ -776,11 +810,11 @@ const AnkiDialog = ({
          cleanEntries.some(entry=>entry.term.trim() && !entry.definition.trim()));
      const fluencyIncomplete = (settings.noteType === fluencyNoteTypeName &&
          (!word.trim() || !customFieldValues.EnglishDefinition?.trim() || !customFieldValues.Portuguese?.trim())) || multiIncomplete;
@@ -250,7 +256,21 @@ index 40fa9f54..63463a3a 100755
  
      const handleProceed = useCallback(
          async (mode: AnkiExportMode, noteIds?: number[]) => {
-@@ -888,14 +916,18 @@ const AnkiDialog = ({
+-            if (fluencyExportBlocked) return;
++            if (fluencyExportBlocked || (japanese && mode !== 'default')) return;
+             if (mode === 'updateSpecific') {
+                 for (const noteId of noteIds ?? []) {
+                     await onProceed(buildExportParams(mode, noteId));
+@@ -789,7 +823,7 @@ const AnkiDialog = ({
+                 void onProceed(buildExportParams(mode));
+             }
+         },
+-        [buildExportParams, onProceed, fluencyExportBlocked]
++        [buildExportParams, onProceed, fluencyExportBlocked, japanese]
+     );
+ 
+     const handleOpenInAnki = useCallback(() => handleProceed('gui'), [handleProceed]);
+@@ -888,14 +922,18 @@ const AnkiDialog = ({
                      )}
                  </Toolbar>
                  <DialogContent ref={dialogRefCallback}>
@@ -264,13 +284,14 @@ index 40fa9f54..63463a3a 100755
  
                              return (
                                  <React.Fragment key={key}>
-                                     {!model.custom && model.key === 'sentence' && model.field.display && (
+-                                    {!model.custom && model.key === 'sentence' && model.field.display && (
 -                                        settings.noteType === cleanModelName ? (
++                                    {!model.custom && model.key === 'sentence' && (japanese || model.field.display) && (
 +                                        japanese || settings.noteType === cleanModelName ? (
                                              <SentenceField
                                                  text={text}
                                                  label={t('ankiDialog.sentence')}
-@@ -929,7 +961,7 @@ const AnkiDialog = ({
+@@ -929,7 +967,7 @@ const AnkiDialog = ({
                                              </div>
                                          )
                                      )}
@@ -279,7 +300,7 @@ index 40fa9f54..63463a3a 100755
                                          <CleanWordFields
                                              entries={readVocabulary(customFieldValues.VocabularyData,word)}
                                              onFirstChange={setWord}
-@@ -1027,7 +1059,7 @@ const AnkiDialog = ({
+@@ -1027,7 +1065,7 @@ const AnkiDialog = ({
                                  </React.Fragment>
                              );
                          })}
@@ -288,7 +309,7 @@ index 40fa9f54..63463a3a 100755
                              <MultiVocabularyPanel
                                  fluencyLookup={fluencyLookup}
                                  word={word}
-@@ -1036,7 +1068,7 @@ const AnkiDialog = ({
+@@ -1036,7 +1074,7 @@ const AnkiDialog = ({
                                  onFieldsChange={(changes) => setCustomFieldValues((current) => ({ ...current, ...changes }))}
                              />
                          )}
@@ -297,7 +318,7 @@ index 40fa9f54..63463a3a 100755
                              <SmartDefinitionPanel
                                  fluencyLookup={fluencyLookup}
                                  word={word}
-@@ -1051,7 +1083,7 @@ const AnkiDialog = ({
+@@ -1051,7 +1089,7 @@ const AnkiDialog = ({
                                  }
                              />
                          )}
@@ -306,7 +327,7 @@ index 40fa9f54..63463a3a 100755
                              <Alert severity="warning" sx={{ gridColumn: '1 / -1' }}
                                  action={
                                      <Button size="small" color="inherit" onClick={() => setAllowIncompleteFluency((v) => !v)}>
-@@ -1095,7 +1127,10 @@ const AnkiDialog = ({
+@@ -1095,7 +1133,10 @@ const AnkiDialog = ({
                          />
  
                      </form>
@@ -318,7 +339,7 @@ index 40fa9f54..63463a3a 100755
                          sentence={text}
                          request={jsonRelayRequest}
                          entries={settings.noteType === cleanModelName
-@@ -1126,7 +1161,7 @@ const AnkiDialog = ({
+@@ -1126,7 +1167,7 @@ const AnkiDialog = ({
                                  ...current, PartOfSpeech: updated.partOfSpeech, IPA: updated.ipa,
                              }));
                          }}
@@ -327,7 +348,7 @@ index 40fa9f54..63463a3a 100755
                      {showQuickSelectFtue && lastSelectedExportMode !== undefined && (
                          <Alert
                              severity="info"
-@@ -1162,7 +1197,7 @@ const AnkiDialog = ({
+@@ -1162,7 +1203,7 @@ const AnkiDialog = ({
                      <Tooltip title={t('cardSelectUi.title')}>
                          <AnkiDialogButton
                              ref={updateSpecificButtonRef}
@@ -336,7 +357,7 @@ index 40fa9f54..63463a3a 100755
                              focusVisible={focusedAction === 'updateSpecific'}
                              onBlurVisible={handleActionBlur}
                              onClick={() => setCardSelectDialogOpen(true)}
-@@ -1175,7 +1210,7 @@ const AnkiDialog = ({
+@@ -1175,7 +1216,7 @@ const AnkiDialog = ({
                      </Tooltip>
                      <AnkiDialogButton
                          ref={openInAnkiButtonRef}
@@ -345,7 +366,7 @@ index 40fa9f54..63463a3a 100755
                          focusVisible={focusedAction === 'gui'}
                          onBlurVisible={handleActionBlur}
                          onClick={handleOpenInAnki}
-@@ -1184,7 +1219,7 @@ const AnkiDialog = ({
+@@ -1184,7 +1225,7 @@ const AnkiDialog = ({
                      </AnkiDialogButton>
                      <AnkiDialogButton
                          ref={updateLastButtonRef}
@@ -354,7 +375,7 @@ index 40fa9f54..63463a3a 100755
                          focusVisible={focusedAction === 'updateLast'}
                          onBlurVisible={handleActionBlur}
                          onClick={handleUpdateLastCard}
-@@ -1193,7 +1228,7 @@ const AnkiDialog = ({
+@@ -1193,7 +1234,7 @@ const AnkiDialog = ({
                      </AnkiDialogButton>
                      <AnkiDialogButton
                          ref={exportButtonRef}
@@ -476,6 +497,31 @@ index 8d9d8cec..faf0b459 100755
      initJsonRelay();
      const logStore = new SessionLogStorage();
      const logProvider = new LogProvider(logStore);
+diff --git a/extension/src/handlers/video/http-post-handler.ts b/extension/src/handlers/video/http-post-handler.ts
+index c6068766..5abd6b9e 100755
+--- a/extension/src/handlers/video/http-post-handler.ts
++++ b/extension/src/handlers/video/http-post-handler.ts
+@@ -9,6 +9,8 @@ const allowedActions = [
+     'deckNames',
+     'modelNames',
+     'modelFieldNames',
++    'modelTemplates',
++    'changeDeck',
+     'createModel',
+     'createDeck',
+     'fluencyLookup',
+@@ -108,6 +110,11 @@ export default class HttpPostHandler {
+ 
+         const action = body['action'];
+ 
++        if (action === 'changeDeck') {
++            const { cards, deck } = body.params ?? {};
++            return Array.isArray(cards) && cards.length === 1 && Number.isSafeInteger(cards[0]) &&
++                ['Japanese::Comprehension', 'Japanese::Production'].includes(deck);
++        }
+         if (action !== undefined && !allowedActions.includes(action)) {
+             return false;
+         }
 diff --git a/extension/src/ui/components/AnkiUi.tsx b/extension/src/ui/components/AnkiUi.tsx
 index 9aff1d5e..f70fcaec 100755
 --- a/extension/src/ui/components/AnkiUi.tsx

@@ -45,6 +45,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied}:Props&
     const [raw,setRaw]=useState(''),[showPrompt,show]=useState(false),[dirty,setDirty]=useState(false),[editingRaw,setEditingRaw]=useState(false);
     const [face,setFace]=useState(0),[back,setBack]=useState(false);
     const active=useRef(true);
+    const revision=useRef(0);
     useLayoutEffect(()=>{active.current=true;return()=>{active.current=false;onFields(null);};},[onFields]);
     useEffect(()=>{let live=true;
         service({op:'read',texts:[id.sentence,...id.focusTerms]}).then(r=>{
@@ -53,7 +54,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied}:Props&
             setLocal([line,...id.focusTerms.map((t,i)=>contextualTerm(line,t,isolated[i]))]);
         }).catch(e=>{if(live)setError(String(e.message||e));});return()=>{live=false;};
     },[id,service]);
-    function edit<K extends keyof Study>(key:K,value:Study[K]){setDraft(d=>({...d,[key]:value}));setDirty(true);setError('');}
+    function edit<K extends keyof Study>(key:K,value:Study[K]){++revision.current;setDraft(d=>({...d,[key]:value}));setDirty(true);setError('');}
     const result=useMemo(()=>{
         try{
             if(production&&!draft.production)throw Error('production: enter an exercise or turn off production.');
@@ -66,13 +67,15 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied}:Props&
     function apply(input:string,comprehensionOnly=false){
         const value=comprehensionOnly?JSON.stringify({...JSON.parse(input.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'')),production:null}):input;
         const s=parseStudy(value,id);
+        ++revision.current;
         setDraft(s);include(!!s.production);setEditingRaw(false);setRaw('');setDirty(true);setError('');applied();
     }
     const modelPrompt=useMemo(()=>prompt(id),[id]);
     async function fill(){
-        if(busy)return;setBusy(true);setError('');
+        if(busy)return;const requestedRevision=revision.current;setBusy(true);setError('');
         try{if(!relay)throw Error('Automatic mode requires the extension editor.');
             const r=await relay({provider,prompt:modelPrompt});if(!active.current)return;
+            if(revision.current!==requestedRevision)throw Error('The draft changed while waiting. Your edits were kept.');
             if(!r.ok)throw Error(r.error||'Relay failed');setRaw(r.response||'');setEditingRaw(true);apply(r.response||'');
         }catch(e){if(active.current)setError((e as Error).message);}finally{if(active.current)setBusy(false);}
     }
@@ -88,7 +91,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied}:Props&
         {showPrompt&&<TextField multiline value={modelPrompt} label="Copy this prompt"/>}
         <details><summary>Import or edit Japanese JSON</summary>
             <TextField fullWidth multiline maxRows={9} label="Japanese JSON" value={editingRaw?raw:dirty?JSON.stringify(draft,null,2):raw}
-                onChange={e=>{setRaw(e.target.value);setEditingRaw(true);setError('');}}/>
+                onChange={e=>{++revision.current;setRaw(e.target.value);setEditingRaw(true);setError('');}}/>
             <Button onClick={()=>{try{apply(editingRaw?raw:JSON.stringify(draft));}catch(e){setError((e as Error).message);}}}>Apply JSON</Button>
             {error&&editingRaw&&<Button onClick={()=>{try{apply(raw,true);}catch(e){setError((e as Error).message);}}}>Import comprehension only</Button>}
             {editingRaw&&<Button onClick={()=>{setEditingRaw(false);setError('');setRaw('');}}>Discard JSON edits</Button>}
@@ -97,7 +100,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied}:Props&
         <details><summary>Edit comprehension</summary>
             {(['register','whenToUse','chunks','focusNotes','patterns','examples','details'] as const).map(k=>
                 <Fields key={k} name={k} shape={contract.fields[k]} value={draft[k]} change={v=>edit(k,v)}/>)}</details>
-        <label><input type="checkbox" checked={production} onChange={e=>{include(e.target.checked);if(e.target.checked&&!draft.production)edit('production',blank(exercise));}}/> Include production card</label>
+        <label><input type="checkbox" checked={production} onChange={e=>{++revision.current;include(e.target.checked);if(e.target.checked&&!draft.production)edit('production',blank(exercise));}}/> Include production card</label>
         {draft.productionReason&&<small>{draft.productionReason}</small>}
         {production&&<details><summary>Edit production exercise</summary><Fields name="Production" shape={exercise} value={draft.production} change={v=>edit('production',v)}/></details>}
         {(error||editingRaw||dirty&&result.error)&&<small role="alert">{error||(editingRaw?'Apply or discard the JSON edits before exporting.':result.error)}</small>}
