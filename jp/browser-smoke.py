@@ -154,24 +154,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     hint.scroll_into_view_if_needed()
     expect(hint).to_be_in_viewport()
     page.bring_to_front()
-    for surface in page.frames:
-        surface.evaluate('''() => {
-            window.touchLog=[];
-            for(const event of ['pointerdown','touchstart','touchend','click','toggle'])
-                document.addEventListener(event,e=>window.touchLog.push([event,e.target.tagName,e.target.className]),true);
-        }''')
     hint.tap()
-    try:
-        expect(card.get_by_text(data['production']['target'],exact=True)).to_be_visible()
-    except AssertionError:
-        print('Touch target bounds',hint.bounding_box(),flush=True)
-        for surface in page.frames:
-            print(surface.url[:120],surface.evaluate('''() => ({
-              touches:navigator.maxTouchPoints,log:window.touchLog,screen:[innerWidth,innerHeight],
-              scale:visualViewport.scale,active:document.activeElement?.tagName,
-              focus:document.hasFocus(),hit:document.elementFromPoint(innerWidth/2,innerHeight/2)?.outerHTML?.slice(0,160)
-            })'''),flush=True)
-        raise
+    expect(card.get_by_text(data['production']['target'],exact=True)).to_be_visible()
     hint.tap()
     expect(card.get_by_text(data['production']['target'],exact=True)).to_be_hidden()
     check_face('production-front')
