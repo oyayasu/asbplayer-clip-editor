@@ -169,7 +169,7 @@ index c1ca2726..ded93a6a 100644
              setImported(null);
              setResponse('');
 diff --git a/common/components/AnkiDialog.tsx b/common/components/AnkiDialog.tsx
-index 40fa9f54..a0183c0f 100755
+index 40fa9f54..c122fbc6 100755
 --- a/common/components/AnkiDialog.tsx
 +++ b/common/components/AnkiDialog.tsx
 @@ -50,6 +50,9 @@ import CardSelectView from '@project/common/components/CardSelectView';
@@ -332,8 +332,8 @@ index 40fa9f54..a0183c0f 100755
  
                      </form>
 -                    <AiDefinitionPanel
-+                    {japanese && japaneseService ? <JapanesePanel key={JSON.stringify([jpCapture,text,open])} sentence={text} initialTerm={word}
-+                        prefs={jpPrefs} save={saveJpPrefs} service={japaneseService} relay={jsonRelayRequest} onFields={setJpFields}/> : <AiDefinitionPanel
++                    {japanese && japaneseService ? <JapanesePanel key={JSON.stringify([jpCapture,open])} sentence={text} initialTerm={word}
++                        audioClip={audioClip} image={image} fileBacked={!!card.file} source={source} prefs={jpPrefs} save={saveJpPrefs} service={japaneseService} relay={jsonRelayRequest} onFields={setJpFields}/> : <AiDefinitionPanel
 +                        sharedLanguage={jpPrefs.definition}
 +                        onLanguageChange={japaneseService ? definition=>saveJpPrefs({...jpPrefs,definition}) : undefined}
                          sentence={text}

@@ -58,3 +58,17 @@ test('distinct YouTube captures retain the public video ID and discard credentia
         .toBe('https://www.youtube.com/watch?v=abcdefgh123');
     expect(sourceUrl('https://example.org/film?token=secret#private')).toBe('https://example.org/film');
 });
+
+test('a one-off title can omit production and optional sections; everyday vulgar speech remains a viable target',()=>{
+    const rare={schema:'ja-2',sentence:'第七結界。',focusTerms:[],definitionLanguage:'en-US',translation:'The seventh barrier.',
+        chunks:[{text:'第七結界。',role:'entity'}],production:null,productionReason:'A title specific to the scene.'};
+    const fields=noteFields(parse(rare),defaults,true);
+    expect(fields.ProductionCue).toBe('');
+    expect(fields.Examples+fields.Patterns+fields.Details).toBe('');
+    const rough={...rare,sentence:'ふざけんな！',translation:'Cut the crap!',chunks:[{text:'ふざけんな！',role:'action'}],
+        production:{cue:'A close friend just blamed you. Push back angrily.',situation:'An argument with a friend.',
+            target:'〜んじゃねえ',requestedRegister:'vulgar',answer:{ja:'人のせいにすんじゃねえよ！',translation:"Don't you dare blame me!",
+                register:'vulgar',note:'Forceful and likely to escalate the argument.'},variants:[]}};
+    expect(noteFields(parse(rough),defaults,true).ProductionAnswer).toContain('人のせいにすんじゃねえよ！');
+    expect(()=>parse({...rare,chunks:[{text:rare.sentence,role:'invalid'}]})).toThrow('chunks[0].role');
+});
