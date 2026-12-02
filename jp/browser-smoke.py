@@ -150,9 +150,22 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
 
     expect(card.locator('audio, img, video')).to_have_count(0)
     hint=card.locator('summary').filter(has_text='Pista')
-    hint.tap()
-    expect(card.get_by_text(data['production']['target'],exact=True)).to_be_visible()
-    hint.tap()
+    # Scroll both the dialog and the nested review surface before dispatching a physical tap.
+    hint.scroll_into_view_if_needed()
+    expect(hint).to_be_in_viewport()
+    hint.evaluate('''node => {
+        window.touchLog = [];
+        for (const event of ['pointerdown','touchstart','pointerup','touchend','click','toggle'])
+            document.addEventListener(event, e=>window.touchLog.push([event,e.target.tagName]), true);
+    }''')
+    hint.tap(position={'x':12,'y':10})
+    try:
+        expect(card.get_by_text(data['production']['target'],exact=True)).to_be_visible()
+    except AssertionError:
+        print('Production hint touch:',hint.bounding_box(),hint.evaluate('node=>[node.parentElement.open,window.touchLog]'),flush=True)
+        raise
+    hint.tap(position={'x':12,'y':10})
+    expect(card.get_by_text(data['production']['target'],exact=True)).to_be_hidden()
     check_face('production-front')
     frame.get_by_role('button',name='Show back').click()
     expect(card.locator('.register').first).to_be_visible()
