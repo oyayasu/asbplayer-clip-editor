@@ -1,0 +1,182 @@
+{
+  "schema": "ja-2",
+  "sentence": "どうしてそんな事を聞くの？",
+  "focusTerms": [],
+  "definitionLanguage": "pt-BR",
+  "reading": "どうしてそんな 事[こと]を 聞[き]くの？",
+  "translation": "Por que você pergunta uma coisa dessas?",
+  "register": "casual",
+  "whenToUse": "Ao querer entender por que alguém fez certa pergunta; pode expressar curiosidade ou estranhamento.",
+  "chunks": [
+    {
+      "text": "どうして",
+      "role": "question",
+      "gloss": "Por quê"
+    },
+    {
+      "text": "そんな事",
+      "role": "entity",
+      "gloss": "Uma coisa dessas"
+    },
+    {
+      "text": "を",
+      "role": "particle",
+      "gloss": ""
+    },
+    {
+      "text": "聞く",
+      "role": "action",
+      "gloss": "Perguntar"
+    },
+    {
+      "text": "の？",
+      "role": "ending",
+      "gloss": "Busca uma explicação"
+    }
+  ],
+  "patterns": [
+    {
+      "parts": [
+        {
+          "text": "どうして",
+          "role": "question",
+          "slot": false
+        },
+        {
+          "text": "ação ou situação",
+          "role": "action",
+          "slot": true
+        },
+        {
+          "text": "の？",
+          "role": "ending",
+          "slot": false
+        }
+      ],
+      "meaning": "Por que alguém faz determinada coisa?"
+    }
+  ],
+  "examples": [
+    {
+      "ja": "どうして泣いてるの？",
+      "reading": "どうして 泣[な]いてるの？",
+      "translation": "Por que você está chorando?",
+      "note": ""
+    },
+    {
+      "ja": "どうしてそんな事を言うの？",
+      "reading": "どうしてそんな 事[こと]を 言[い]うの？",
+      "translation": "Por que você diz uma coisa dessas?",
+      "note": ""
+    },
+    {
+      "ja": "どうして帰るの？",
+      "reading": "どうして 帰[かえ]るの？",
+      "translation": "Por que você vai embora?",
+      "note": ""
+    }
+  ],
+  "details": [
+    {
+      "target": "どうして",
+      "title": "Outras maneiras de perguntar por quê",
+      "explanation": "どうして é conversacional; なんで é mais coloquial; なぜ costuma soar mais analítico.",
+      "items": []
+    },
+    {
+      "target": "そんな事",
+      "title": "Demonstrativos",
+      "explanation": "こと é uma coisa abstrata, assunto ou acontecimento; もの geralmente indica algo concreto.",
+      "items": [
+        {
+          "ja": "こんなこと",
+          "translation": "Uma coisa assim",
+          "note": "Próxima de quem fala."
+        },
+        {
+          "ja": "そんなこと",
+          "translation": "Uma coisa dessas",
+          "note": "Associada ao interlocutor ou ao que foi mencionado."
+        },
+        {
+          "ja": "あんなこと",
+          "translation": "Uma coisa daquelas",
+          "note": "Mais distante ou referente a algo compartilhado."
+        },
+        {
+          "ja": "どんなこと",
+          "translation": "Que tipo de coisa?",
+          "note": "Pergunta sobre a natureza de algo."
+        }
+      ]
+    },
+    {
+      "target": "聞く",
+      "title": "Outros usos",
+      "explanation": "Pode significar perguntar, ouvir ou escutar.",
+      "items": [
+        {
+          "ja": "名前を聞く",
+          "translation": "Perguntar o nome",
+          "note": ""
+        },
+        {
+          "ja": "音楽を聞く",
+          "translation": "Escutar música",
+          "note": ""
+        },
+        {
+          "ja": "話を聞く",
+          "translation": "Ouvir o que alguém tem a dizer",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "target": "の？",
+      "title": "Nuances e registro",
+      "explanation": "Em perguntas casuais, busca uma explicação; não é inerentemente feminino.",
+      "items": [
+        {
+          "ja": "どうして聞く？",
+          "translation": "Por que pergunta?",
+          "note": "Direto; pode soar brusco."
+        },
+        {
+          "ja": "どうして聞くんですか？",
+          "translation": "Por que pergunta?",
+          "note": "Polido."
+        }
+      ]
+    }
+  ],
+  "production": {
+    "cue": "Por que você diz uma coisa dessas?",
+    "situation": "Conversa casual com alguém próximo; você quer saber o motivo do comentário.",
+    "target": "どうして…の？",
+    "requestedRegister": "casual",
+    "answer": {
+      "ja": "どうしてそんなことを言うの？",
+      "reading": "どうしてそんなことを 言[い]うの？",
+      "translation": "Por que você diz uma coisa dessas?",
+      "register": "casual",
+      "note": "Busca uma explicação."
+    },
+    "variants": [
+      {
+        "ja": "どうしてそんなことを言うんですか？",
+        "reading": "どうしてそんなことを 言[い]うんですか？",
+        "translation": "Por que você diz uma coisa dessas?",
+        "register": "polite",
+        "note": "Mais polido."
+      },
+      {
+        "ja": "なんでそんなこと言うの？",
+        "reading": "なんでそんなこと 言[い]うの？",
+        "translation": "Por que você diz uma coisa dessas?",
+        "register": "very_casual",
+        "note": "Mais coloquial; を omitido de forma natural."
+      }
+    ]
+  }
+}

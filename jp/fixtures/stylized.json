@@ -1,0 +1,81 @@
+{
+  "schema": "ja-2",
+  "sentence": "貴様、何をしておるのだ？",
+  "focusTerms": [
+    "する"
+  ],
+  "definitionLanguage": "pt-BR",
+  "reading": "",
+  "translation": "O que diabos você está fazendo?",
+  "register": "Hostil e teatral.",
+  "whenToUse": "Reconheça a fala estilizada na cena.",
+  "chunks": [
+    {
+      "text": "貴様、",
+      "role": "entity",
+      "gloss": "Insulto"
+    },
+    {
+      "text": "何を",
+      "role": "question",
+      "gloss": "O quê"
+    },
+    {
+      "text": "しておる",
+      "role": "action",
+      "gloss": "Está fazendo"
+    },
+    {
+      "text": "のだ？",
+      "role": "ending",
+      "gloss": "Exige explicação"
+    }
+  ],
+  "patterns": [],
+  "examples": [],
+  "details": [],
+  "production": {
+    "cue": "Alguém está mexendo nas suas coisas. Exija uma explicação.",
+    "situation": "Você está irritado com um conhecido.",
+    "target": "何して…",
+    "requestedRegister": "aggressive",
+    "answer": {
+      "ja": "何してんだよ！",
+      "reading": "",
+      "translation": "O que você está fazendo?",
+      "register": "aggressive",
+      "note": "Cobra uma explicação."
+    },
+    "variants": [
+      {
+        "ja": "何をしているんですか？",
+        "reading": "",
+        "translation": "O que você está fazendo?",
+        "register": "polite",
+        "note": "Perde a hostilidade original."
+      },
+      {
+        "ja": "何してるの？",
+        "reading": "",
+        "translation": "O que você está fazendo?",
+        "register": "casual",
+        "note": "Pode soar curioso."
+      },
+      {
+        "ja": "何してんだ、てめえ！",
+        "reading": "",
+        "translation": "O que você está fazendo?",
+        "register": "vulgar",
+        "note": "Insulto hostil; pode provocar confronto."
+      }
+    ]
+  },
+  "focusNotes": [
+    {
+      "term": "する",
+      "sourceForm": "しておる",
+      "explanation": "して vem de する.",
+      "reading": ""
+    }
+  ]
+}

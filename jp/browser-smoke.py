@@ -6,16 +6,30 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 root = Path(sys.argv[1]).resolve()
-sentence = '昨日、映画を見ました。'
+data=json.loads(Path(__file__).with_name('fixtures').joinpath('question.json').read_text())
+sentence=data['sentence']
 with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
-    ctx = pw.chromium.launch_persistent_context(profile, channel='chromium', headless=True,
-        ignore_default_args=['--disable-extensions'],
-        args=['--disable-extensions-except='+str(root), '--load-extension='+str(root)])
-    worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
-    ext = ctx.new_page()
-    ext.goto(worker.url.rsplit('/',1)[0]+'/popup-ui.html')
+    if 'firefox' in root.name:
+        import subprocess,uuid
+        uid=str(uuid.uuid4())
+        aid=json.loads((root/'manifest.json').read_text())['browser_specific_settings']['gecko']['id']
+        ctx=pw.firefox.launch_persistent_context(profile,headless=True,args=['-start-debugger-server','6139'],
+            firefox_user_prefs={'devtools.debugger.remote-enabled':True,'devtools.debugger.prompt-connection':False,
+            'xpinstall.signatures.required':False,'extensions.webextensions.uuids':json.dumps({aid:uid})})
+        remote=next((root.parents[2]/'node_modules/.pnpm').glob('web-ext@*/node_modules/web-ext/lib/firefox/remote.js')).resolve().as_uri()
+        subprocess.run(['node','--input-type=module','-e','import {connectWithMaxRetries} from '+json.dumps(remote)+
+            '; const c=await connectWithMaxRetries({port:6139});await c.installTemporaryAddon('+json.dumps(str(root))+');process.exit(0)'],check=True)
+        base='moz-extension://'+uid
+    else:
+        ctx = pw.chromium.launch_persistent_context(profile,channel='chromium',headless=True,ignore_default_args=['--disable-extensions'],
+            args=['--disable-extensions-except='+str(root),'--load-extension='+str(root)])
+        worker=ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
+        base=worker.url.rsplit('/',1)[0]
+    ext=ctx.new_page()
+    ext.goto(base+'/options.html',wait_until='domcontentloaded')
+    worker=ext
     def service(message):
-        return ext.evaluate('(m)=>chrome.runtime.sendMessage({...m,action:"ASB_JAPANESE"})', message)
+        return ext.evaluate('(m)=>(globalThis.browser??chrome).runtime.sendMessage({...m,action:"ASB_JAPANESE"})', message)
     assert service({'op':'prefs'})['prefs']['study']=='English'
     ctx.set_offline(True)
     tokens=service({'op':'read','texts':['食べる',sentence]})['tokens']
@@ -27,12 +41,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     page.on('console',lambda m:print('Browser:',m.text[:500],flush=True) if m.type in ('error','warning') else None)
     page.route('https://example.org/**',lambda r:r.fulfill(content_type='text/html',body='<html><body>Japanese study fixture</body></html>'))
     page.goto('https://example.org/')
-    msg = {'sender':'asbplayer-extension-to-video','message':{'command':'show-anki-ui','subtitleFileName':'sample.srt','word':'映画','text':sentence,
+    msg = {'sender':'asbplayer-extension-to-video','message':{'command':'show-anki-ui','subtitleFileName':'sample.srt','word':'','text':sentence,
         'subtitle':{'text':sentence,'start':10,'end':2000,'originalStart':10,'originalEnd':2000,'track':0},'surroundingSubtitles':[]}}
     msg['message']['surroundingSubtitles']=[msg['message']['subtitle']]
     for attempt in range(10):
-        worker.evaluate("""async (m)=>{const [t]=await chrome.tabs.query({url:'https://example.org/*'});
-            try{await chrome.tabs.sendMessage(t.id,m);}catch{}}""",msg)
+        worker.evaluate("""async (m)=>{const [t]=await (globalThis.browser??chrome).tabs.query({url:'https://example.org/*'});
+            try{await (globalThis.browser??chrome).tabs.sendMessage(t.id,m);}catch{}}""",msg)
         page.wait_for_timeout(700)
         if page.locator('iframe.asbplayer-ui-frame').count(): break
     for attempt in range(40):
@@ -45,21 +59,30 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     study=frame.get_by_label('Study language')
     expect(study).to_be_enabled(timeout=20000)
     study.select_option('Japanese')
-    expect(frame.locator('ruby rt').filter(has_text='えいが').first).to_be_visible(timeout=20000)
-    frame.get_by_label('Definition language').select_option('en-US')
-    frame.get_by_label('Study focus').select_option('grammar')
-    data={'schema':'ja-1','focus':'grammar','sentence':sentence,'furigana':'昨日[きのう]、 映画[えいが]を 見[み]ました。','translation':'Yesterday I watched a movie.',
-          'entries':[{'term':'映画','meaning':'movie','classification':'noun','furigana':'映画[えいが]'}],
-          'examples':[],'alternatives':[],'nuance':'Polite.','breakdown':'','restrictions':''}
+    expect(frame.locator('ruby rt').first).to_be_visible(timeout=20000)
+    expect(frame.get_by_role('button',name='Copy prompt')).to_be_enabled()
+    frame.locator('summary').filter(has_text='Import or edit Japanese JSON').click()
     frame.get_by_label('Japanese JSON',exact=True).fill(json.dumps(data,ensure_ascii=False))
-    frame.get_by_role('button',name='Apply JSON').click()
+    frame.get_by_role('button',name='Apply JSON',exact=True).click()
     expect(frame.get_by_label('Natural translation')).to_have_value(data['translation'])
-    expect(frame.get_by_label('Contextual meaning')).to_have_value('movie')
-    frame.locator('select').filter(has=frame.locator('option[value="off"]')).select_option('off')
-    expect(frame.locator('ruby')).to_have_count(0)
+    toggle=frame.get_by_label('Include production card')
+    expect(toggle).to_be_checked()
+    card=frame.frame_locator('iframe[title="Japanese card preview"]')
+    expect(card.locator('.translation')).to_have_count(0)
+    frame.get_by_role('button',name='Show back').click()
+    expect(card.locator('.chunk')).to_have_count(5)
+    card.locator('summary').filter(has_text='Demonstrativos').press('Enter')
+    expect(card.get_by_text('あんなこと',exact=True)).to_be_visible()
+    frame.get_by_label('Card preview').select_option('1')
+    frame.get_by_role('button',name='Show front').click()
+    expect(card.locator('.cue')).to_have_text(data['production']['cue'])
+    expect(card.locator('[lang=ja]').filter(has_text=data['production']['answer']['ja'])).to_have_count(0)
+    toggle.uncheck()
+    expect(frame.get_by_label('Card preview').locator('option')).to_have_count(1)
+    frame.get_by_label('Definition language').select_option('en-US')
+    expect(frame.get_by_label('Natural translation')).to_have_value('')
     assert service({'op':'prefs'})['prefs']['definition']=='en-US'
-    print('PASS installed Chromium extension: offline dictionary, Anki iframe, ruby, preferences, Japanese JSON import.')
-
+    print('PASS installed extension: offline readings, whole sentence, two previews, default production, toggle, identity change.')
     # A synthetic video exercises the real video binding and subtitle overlay.
     from base64 import b64decode
     video_file=Path(profile)/'fixture.webm'
@@ -73,8 +96,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     service({'op':'save','prefs':{**prefs,'mode':'full','size':65}})
     subtitle={'text':'食べる','start':0,'end':10000,'originalStart':0,'originalEnd':10000,'track':0}
     def video_command(command):
-        return worker.evaluate("""async (message)=>{const [t]=await chrome.tabs.query({url:'https://example.net/*'});
-            try{return await chrome.tabs.sendMessage(t.id,{sender:'asbplayer-extension-to-video',src:'https://example.net/fixture.webm',message})}catch{return null}}""",command)
+        return worker.evaluate("""async (message)=>{const [t]=await (globalThis.browser??chrome).tabs.query({url:'https://example.net/*'});
+            try{return await (globalThis.browser??chrome).tabs.sendMessage(t.id,{sender:'asbplayer-extension-to-video',src:'https://example.net/fixture.webm',message})}catch{return null}}""",command)
     for attempt in range(30):
         if video_command({'command':'request-subtitles'}) is not None: break
         video_page.wait_for_timeout(250)
