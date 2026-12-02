@@ -148,7 +148,7 @@ jobs:
 
       - name: Test Japanese study and Anki exports
         working-directory: asbplayer/common
-        run: pnpm test --runInBand components/japanese/Study.test.ts components/japanese/Panel.test.tsx anki/anki.test.ts
+        run: pnpm test --runInBand components/japanese/Study.test.ts components/japanese/Panel.test.tsx anki/anki.test.ts settings/settings-provider.test.ts
 
       - name: Conferir TypeScript
         working-directory: asbplayer

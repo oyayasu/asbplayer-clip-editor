@@ -114,7 +114,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     frame.locator('summary').filter(has_text='Import or edit Japanese JSON').click()
     frame.get_by_label('Japanese JSON',exact=True).fill(json.dumps(data,ensure_ascii=False))
     frame.get_by_role('button',name='Apply JSON',exact=True).click()
-    expect(frame.get_by_label('Translation')).to_have_value(data['translation'])
+    expect(frame.get_by_role('textbox',name='Translation',exact=True)).to_have_value(data['translation'])
     toggle=frame.get_by_label('Include production card')
     expect(toggle).to_be_checked()
     card=frame.frame_locator('iframe[title="Japanese card preview"]')
@@ -195,7 +195,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     toggle.uncheck()
     expect(frame.get_by_label('Card preview').locator('option')).to_have_count(1)
     frame.get_by_label('Definition language').select_option('en-US')
-    expect(frame.get_by_label('Translation')).to_have_value('')
+    expect(frame.get_by_role('textbox',name='Translation',exact=True)).to_have_value('')
     def persisted():
         prefs=service({'op':'prefs'})['prefs']
         return prefs['study'],prefs.get('definition')
