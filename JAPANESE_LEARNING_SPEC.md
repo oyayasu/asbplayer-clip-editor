@@ -167,3 +167,8 @@ Confirmed by user: method, graphical breakdown/structure, compact contextual exa
 ## 10. Handoff to any coding agent
 
 Read this file fully and inspect the real current branch before changes. Plan schema + parser + renderer + Japanese editor + export as an end-to-end feature. Implement, test, and report; not just rewrite the prompt. Preserve English. Treat design examples as tests and UI references, not static content. If a technical choice must differ, document why and satisfy the same user-visible behavior. Update this specification with any new relevant user decision or implementation limitation so a future agent can continue without chat context.
+
+
+## 11. Implementation and validation record
+
+The v1 paths described in section 6 identify the baseline for this handoff. Both automatic branches now implement the ja-2 contract. The [installation and validation record](JAPANESE_LEARNING_VALIDATION.md) identifies tested commits, actual browser and Anki results, model and routing decisions, card previews, reproduction commands and remaining platform limitations.
