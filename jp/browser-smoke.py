@@ -158,30 +158,27 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
         if 'firefox' in root.name:
             hint.tap()
             return
-        # CDP receives touchStart/touchEnd separately, as on a real touchscreen.
-        # Give Chromium a compositor frame between contact and release.
-        box=hint.bounding_box()
-        x,y=box['x']+12,box['y']+box['height']/2
-        session=ctx.new_cdp_session(page)
+        # Opaque sandboxed previews can be a distinct Chromium input target.
+        # CDP gesture coordinates are relative to the receiving target's viewport.
+        preview_frame=frame.locator('iframe[title="Japanese card preview"]').element_handle().content_frame()
+        from playwright.sync_api import Error as PlaywrightError
         try:
-            session.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]})
-            page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
-            session.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+            session=ctx.new_cdp_session(preview_frame)
+            point=hint.evaluate('''node => {
+                const {left,top,width,height}=node.getBoundingClientRect();
+                return {x:left+width/2,y:top+height/2};
+            }''')
+        except PlaywrightError as error:
+            if 'separate CDP session' not in str(error): raise
+            session=ctx.new_cdp_session(page)
+            box=hint.bounding_box()
+            point={'x':box['x']+box['width']/2,'y':box['y']+box['height']/2}
+        try:
+            session.send('Input.synthesizeTapGesture',{**point,'gestureSourceType':'touch','duration':100})
         finally:
             session.detach()
-    for doc in [page,frame,frame.locator('iframe[title="Japanese card preview"]').element_handle().content_frame()]:
-        doc.evaluate('''() => {
-            window.touchLog = [];
-            for (const event of ['pointerdown','touchstart','pointerup','touchend','click','toggle'])
-                document.addEventListener(event, e=>window.touchLog.push([event,e.target.tagName,e.target.className]), true);
-        }''')
     tap_hint()
-    try:
-        expect(card.get_by_text(data['production']['target'],exact=True)).to_be_visible()
-    except AssertionError:
-        print('Touch delivery to page/editor/card:',page.evaluate('window.touchLog'),frame.evaluate('window.touchLog'),
-              hint.evaluate('node=>[node.parentElement.open,window.touchLog]'),flush=True)
-        raise
+    expect(card.get_by_text(data['production']['target'],exact=True)).to_be_visible()
     tap_hint()
     expect(card.get_by_text(data['production']['target'],exact=True)).to_be_hidden()
     check_face('production-front')
