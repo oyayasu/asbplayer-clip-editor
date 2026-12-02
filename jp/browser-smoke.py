@@ -62,7 +62,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
             'xpinstall.signatures.required':False})
         evaluate=firefox_options()
     else:
-        ctx = pw.chromium.launch_persistent_context(profile,has_touch=True,channel='chromium',executable_path=os.getenv('JP_CHROMIUM_EXECUTABLE'),headless=True,ignore_default_args=['--disable-extensions'],
+        ctx = pw.chromium.launch_persistent_context(profile,has_touch=True,channel='chromium',executable_path=os.getenv('JP_CHROMIUM_EXECUTABLE'),headless=not bool(os.getenv('JP_HEADFUL')),ignore_default_args=['--disable-extensions'],
             args=['--disable-extensions-except='+str(root),'--load-extension='+str(root)])
         worker=ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker')
         base=worker.url.rsplit('/',1)[0]
@@ -154,32 +154,25 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     hint.scroll_into_view_if_needed()
     expect(hint).to_be_in_viewport()
     page.bring_to_front()
-    def tap_hint():
-        if 'firefox' in root.name:
-            hint.tap()
-            return
-        # Opaque sandboxed previews can be a distinct Chromium input target.
-        # CDP gesture coordinates are relative to the receiving target's viewport.
-        preview_frame=frame.locator('iframe[title="Japanese card preview"]').element_handle().content_frame()
-        from playwright.sync_api import Error as PlaywrightError
-        try:
-            session=ctx.new_cdp_session(preview_frame)
-            point=hint.evaluate('''node => {
-                const {left,top,width,height}=node.getBoundingClientRect();
-                return {x:left+width/2,y:top+height/2};
-            }''')
-        except PlaywrightError as error:
-            if 'separate CDP session' not in str(error): raise
-            session=ctx.new_cdp_session(page)
-            box=hint.bounding_box()
-            point={'x':box['x']+box['width']/2,'y':box['y']+box['height']/2}
-        try:
-            session.send('Input.synthesizeTapGesture',{**point,'gestureSourceType':'touch','duration':100})
-        finally:
-            session.detach()
-    tap_hint()
-    expect(card.get_by_text(data['production']['target'],exact=True)).to_be_visible()
-    tap_hint()
+    for surface in page.frames:
+        surface.evaluate('''() => {
+            window.touchLog=[];
+            for(const event of ['pointerdown','touchstart','touchend','click','toggle'])
+                document.addEventListener(event,e=>window.touchLog.push([event,e.target.tagName,e.target.className]),true);
+        }''')
+    hint.tap()
+    try:
+        expect(card.get_by_text(data['production']['target'],exact=True)).to_be_visible()
+    except AssertionError:
+        print('Touch target bounds',hint.bounding_box(),flush=True)
+        for surface in page.frames:
+            print(surface.url[:120],surface.evaluate('''() => ({
+              touches:navigator.maxTouchPoints,log:window.touchLog,screen:[innerWidth,innerHeight],
+              scale:visualViewport.scale,active:document.activeElement?.tagName,
+              focus:document.hasFocus(),hit:document.elementFromPoint(innerWidth/2,innerHeight/2)?.outerHTML?.slice(0,160)
+            })'''),flush=True)
+        raise
+    hint.tap()
     expect(card.get_by_text(data['production']['target'],exact=True)).to_be_hidden()
     check_face('production-front')
     frame.get_by_role('button',name='Show back').click()

@@ -165,14 +165,14 @@ jobs:
         run: |
           python -m pip install playwright==1.58.0
           python -m playwright install chromium
-          JP_PREVIEWS=card-previews python jp/browser-smoke.py asbplayer/extension/.output/chrome-mv3
+          JP_HEADFUL=1 JP_PREVIEWS=card-previews xvfb-run -a python jp/browser-smoke.py asbplayer/extension/.output/chrome-mv3
 
       - name: Check the same unpacked build in Brave
         run: |
           curl --fail --location --retry 3 --output "$RUNNER_TEMP/brave.deb" https://github.com/brave/brave-browser/releases/download/v1.100.59/brave-browser_1.100.59_amd64.deb
           echo "eff29257c56974a79d74aa8c168d5062557da36c0c82c8c2412de70fdcb17861  $RUNNER_TEMP/brave.deb" | sha256sum --check
           dpkg-deb --extract "$RUNNER_TEMP/brave.deb" "$RUNNER_TEMP/brave"
-          JP_CHROMIUM_EXECUTABLE="$RUNNER_TEMP/brave/opt/brave.com/brave/brave" python jp/browser-smoke.py asbplayer/extension/.output/chrome-mv3
+          JP_HEADFUL=1 JP_CHROMIUM_EXECUTABLE="$RUNNER_TEMP/brave/opt/brave.com/brave/brave" xvfb-run -a python jp/browser-smoke.py asbplayer/extension/.output/chrome-mv3
 
       - name: Disponibilizar extensão pronta
         uses: actions/upload-artifact@v4
