@@ -26,7 +26,7 @@ export function noteFields(s:Study,pref:Preferences,include:boolean,tokens:Token
         return value.includes('<rt ')?details(br?'Leitura':'Reading',ja(value)):'';
     };
     const line=corrected(s.sentence,s.reading,tokens);
-    const pieces=line.map((t,i)=>({...t,start:0}));let position=0;
+    const pieces=line.map(t=>({...t,start:0}));let position=0;
     for(const t of pieces){t.start=position;position+=t.text.length;}
     let offset=0;
     const breakdown=s.chunks.map(c=>{
@@ -54,7 +54,9 @@ export function noteFields(s:Study,pref:Preferences,include:boolean,tokens:Token
             s.details.map(d=>details([d.target,d.title].filter(Boolean).join(' · '),h(d.explanation)+d.items.map(x=>example(x)).join(''))).join(''),
         ProductionCue:prod?h(prod.cue):'',ProductionSituation:prod?h(prod.situation)+' · '+label(prod.requestedRegister):'',
         ProductionHint:prod?details(br?'Pista':'Hint',ja(h(prod.target))):'',ProductionAnswer:prod?answer(prod.answer):'',
-        ProductionVariants:prod?prod.variants.map(answer).join(''):'',OriginalScene:prod?(br?'Cena original':'Original scene'):'',
+        ProductionVariants:prod?Array.from(new Set(prod.variants.map(v=>v.register))).map(register=>
+            box('jp-section',box('register',label(register))+prod.variants.filter(v=>v.register===register)
+                .map(v=>box('secondary',h(v.attitude))+example(v,true)).join(''))).join(''):'',OriginalScene:prod?(br?'Cena original':'Original scene'):'',
         StudyData:encodeURIComponent(JSON.stringify(s))
     };
 }

@@ -35,7 +35,7 @@ export function contextualTerm(sentence:Token[],term:string,fallback:Token[]) {
     }
     return fallback;
 }
-export const notation = (tokens: Token[]) => tokens.flatMap(kanjiParts).map(t=> t.reading ? ' '+t.text+'['+t.reading+']' : t.text).join('').trimStart();
+export const notation = (tokens: Token[]) => tokens.flatMap(kanjiParts).map(t=> t.reading ? ' '+t.text+'['+t.reading+']' : t.text).join('').replace(/^ (?=\S+\[)/u,'');
 
 // Anki uses a space to delimit an annotated base. Align against raw text to preserve real spaces.
 export function parseNotation(raw: string, annotated: string): Token[] {
