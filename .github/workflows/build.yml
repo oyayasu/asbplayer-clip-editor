@@ -167,12 +167,27 @@ jobs:
           python -m playwright install chromium
           JP_HEADFUL=1 JP_PREVIEWS=card-previews xvfb-run -a python jp/browser-smoke.py asbplayer/extension/.output/chrome-mv3
 
+      - name: Prepare disposable desktop Anki
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libxcb-cursor0 libxkbcommon-x11-0 libopengl0 libxcb-xinerama0
+          python -m pip install 'aqt[qt6]==26.9.4'
+          git clone --quiet https://github.com/FooSoft/anki-connect.git "$RUNNER_TEMP/anki-connect"
+          git -C "$RUNNER_TEMP/anki-connect" checkout --quiet 2e4c81cca9ecbd426545fc8e55736b4ee6c35255
+
       - name: Check the same unpacked build in Brave
         run: |
           curl --fail --location --retry 3 --output "$RUNNER_TEMP/brave.deb" https://github.com/brave/brave-browser/releases/download/v1.100.59/brave-browser_1.100.59_amd64.deb
           echo "eff29257c56974a79d74aa8c168d5062557da36c0c82c8c2412de70fdcb17861  $RUNNER_TEMP/brave.deb" | sha256sum --check
           dpkg-deb --extract "$RUNNER_TEMP/brave.deb" "$RUNNER_TEMP/brave"
-          JP_HEADFUL=1 JP_CHROMIUM_EXECUTABLE="$RUNNER_TEMP/brave/opt/brave.com/brave/brave" xvfb-run -a python jp/browser-smoke.py asbplayer/extension/.output/chrome-mv3
+          xvfb-run -a python jp/disposable_anki.py "$RUNNER_TEMP/anki-connect" > "$RUNNER_TEMP/disposable-anki.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for n in $(seq 1 45); do
+            if curl -fsS --max-time 2 -d '{"action":"getActiveProfile","version":6}' http://127.0.0.1:8765 | grep -q 'User 1'; then break; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/disposable-anki.log"
+          JP_LIVE_ANKI_PROFILE='User 1' JP_HEADFUL=1 JP_CHROMIUM_EXECUTABLE="$RUNNER_TEMP/brave/opt/brave.com/brave/brave" xvfb-run -a python jp/browser-smoke.py asbplayer/extension/.output/chrome-mv3
 
       - name: Disponibilizar extensão pronta
         uses: actions/upload-artifact@v4

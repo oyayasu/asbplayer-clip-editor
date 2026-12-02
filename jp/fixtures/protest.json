@@ -1,0 +1,102 @@
+{
+  "schema": "ja-2",
+  "focusTerms": [],
+  "definitionLanguage": "pt-BR",
+  "sentence": "勝手に決めないでよ。",
+  "reading": "勝手[かって]に 決[き]めないでよ。",
+  "translation": "Não decida sem me consultar!",
+  "register": "Casual. Pode soar como protesto ou pedido insistente, conforme a entonação.",
+  "whenToUse": "Quando alguém decide algo que também afeta você, sem conversar antes.",
+  "chunks": [
+    {
+      "text": "勝手に",
+      "role": "modifier",
+      "gloss": "por conta própria, sem consultar"
+    },
+    {
+      "text": "決めないで",
+      "role": "action",
+      "gloss": "não decida"
+    },
+    {
+      "text": "よ。",
+      "role": "ending",
+      "gloss": "insistência"
+    }
+  ],
+  "patterns": [
+    {
+      "parts": [
+        {
+          "text": "勝手に",
+          "role": "modifier",
+          "slot": false
+        },
+        {
+          "text": "verbo negativo em ない",
+          "role": "action",
+          "slot": true
+        },
+        {
+          "text": "でよ。",
+          "role": "ending",
+          "slot": false
+        }
+      ],
+      "meaning": "Mantenha a moldura e troque a ação que quer impedir."
+    }
+  ],
+  "examples": [
+    {
+      "ja": "勝手に入らないでよ。",
+      "translation": "Não entre sem permissão."
+    },
+    {
+      "ja": "勝手に触らないでよ。",
+      "translation": "Não mexa sem perguntar."
+    },
+    {
+      "ja": "勝手に捨てないでよ。",
+      "translation": "Não jogue fora sem consultar."
+    }
+  ],
+  "details": [
+    {
+      "target": "勝手に",
+      "title": "Quem decide e com que efeito?",
+      "explanation": "自分で destaca autonomia. 一人で destaca que a decisão foi tomada sem companhia. 勝手に pode sugerir falta de consideração.",
+      "items": [
+        {
+          "ja": "ドアが勝手に開いた。",
+          "translation": "A porta abriu sozinha.",
+          "note": "Aqui não há censura a uma pessoa."
+        }
+      ]
+    },
+    {
+      "target": "決めないで",
+      "title": "Como trocar a ação",
+      "explanation": "決める → 決めない → 決めないで. Neste pedido, で vem depois da forma negativa."
+    }
+  ],
+  "production": {
+    "cue": "Um amigo vai contar um assunto particular seu. Peça com firmeza que fale com você antes de contar aos outros.",
+    "situation": "Entre amigos, em conversa casual.",
+    "target": "勝手に…ないでよ",
+    "requestedRegister": "casual",
+    "answer": {
+      "ja": "勝手に人に話さないでよ。",
+      "translation": "Não saia contando aos outros sem falar comigo.",
+      "register": "casual",
+      "attitude": "Firme, com tom de protesto."
+    },
+    "variants": [
+      {
+        "ja": "勝手に人に話さないでください。",
+        "translation": "Por favor, não conte aos outros sem me consultar.",
+        "register": "polite",
+        "attitude": "Forma polida que ainda pode soar como advertência."
+      }
+    ]
+  }
+}

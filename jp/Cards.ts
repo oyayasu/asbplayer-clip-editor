@@ -29,29 +29,58 @@ export function noteFields(s:Study,pref:Preferences,include:boolean,tokens:Token
     const pieces=line.map(t=>({...t,start:0}));let position=0;
     for(const t of pieces){t.start=position;position+=t.text.length;}
     let offset=0;
+    const color:Record<string,string>={question:'var(--q)',entity:'var(--e)',particle:'var(--p)',action:'var(--a)',
+        ending:'var(--end)',connector:'var(--q)',modifier:'var(--a)',other:'currentColor'};
     const breakdown=s.chunks.map(c=>{
         const end=offset+c.text.length;
         const group=pieces.filter(t=>t.start<end&&t.start+t.text.length>offset).map(t=>
             t.start>=offset && t.start+t.text.length<=end?t:{text:t.text.slice(Math.max(0,offset-t.start),end-t.start)});
         offset=end;
-        return '<span class="chunk '+c.role+'"><b lang="ja">'+renderReading(group,p)+'</b><small>'+h(c.gloss)+'</small><small><i>'+label(c.role)+'</i></small></span>';
+        return '<span class="chunk '+c.role+'" style="color:'+color[c.role]+'"><b lang="ja">'+renderReading(group,p)+'</b><small>'+h(c.gloss)+'</small><small><i>'+label(c.role)+'</i></small></span>';
     }).join('');
-    const highlight=s.patterns.flatMap(x=>x.parts.filter(v=>!v.slot).map(v=>v.text));
-    function example(x:Study['examples'][number],production=false) {
-        const reading=x.reading?parseNotation(x.ja,x.reading):Array.from(x.ja,text=>({text}));
-        return box('example',ja(renderReading(reading,production?{...p,mode:'off'}:p,highlight))+
+    // Match only complete fixed parts in their specified order. Capture a slot between
+    // its anchors. A different construction keeps its ordinary reading and gloss.
+    function controlled(text:string,tokens:Token[]){
+        for(const pattern of s.patterns){
+            if(!pattern.parts.some(v=>v.slot)||!pattern.parts.some(v=>!v.slot)||
+                pattern.parts.some((v,i)=>v.slot&&pattern.parts[i+1]?.slot))continue;
+            let pos=0;
+            const ranges=pattern.parts.map((v,i)=>{
+                const start=pos;
+                if(v.slot){
+                    const next=pattern.parts[i+1];
+                    pos=next?text.indexOf(next.text,pos):text.length;
+                }else pos=text.startsWith(v.text,pos)?pos+v.text.length:-1;
+                return {start,end:pos,part:v};
+            });
+            if(pos!==text.length||ranges.some(r=>r.end<=r.start||r.start<0))continue;
+            return ranges.map(({start,end,part})=>{
+                let n=0;
+                const slice=tokens.flatMap(t=>{
+                    const a=n;n+=t.text.length;
+                    if(n<=start||a>=end)return [];
+                    return [a>=start&&n<=end?t:{text:t.text.slice(Math.max(0,start-a),end-a)}];
+                });
+                return '<span class="part '+part.role+(part.slot?' slot':'')+'" style="color:'+color[part.role]+'">'+renderReading(slice,p)+'</span>';
+            }).join('');
+        }
+        return renderReading(tokens,p);
+    }
+    function example(x:Study['examples'][number],production=false,structure=false) {
+        const reading=x.reading?parseNotation(x.ja,x.reading):[{text:x.ja}];
+        return box('example',ja(structure?controlled(x.ja,reading):renderReading(reading,production?{...p,mode:'off'}:p))+
             (production?reveal(x.ja,x.reading):'')+box('context',h(x.translation))+box('secondary',h(x.note)));
     }
-    const patterns=s.patterns.map(x=>box('jp-section',box('parts',x.parts.map(v=>'<span class="part '+v.role+(v.slot?' slot':'')+'">'+(v.slot?'[':'')+h(v.text)+(v.slot?']':'')+'</span>').join(' + '))+box('context',h(x.meaning)))).join('');
+    const patterns=s.patterns.map(x=>box('jp-section',box('parts',x.parts.map(v=>'<span class="part '+v.role+(v.slot?' slot':'')+'" style="color:'+color[v.role]+'">'+(v.slot?'[':'')+h(v.text)+(v.slot?']':'')+'</span>').join(' + '))+box('context',h(x.meaning)))).join('');
     const prod=include?s.production:null;
     function answer(x:NonNullable<Study['production']>['answer']){
         return box('register',label(x.register)+(x.attitude?' · '+h(x.attitude):''))+example(x,true);
     }
     return {Original:h(s.sentence),Reading:h(s.reading||notation(line)),ReadingReveal:reveal(s.sentence,s.reading,line),
         Translation:h(s.translation),Usage:box('secondary',h(s.register))+box('jp-section',s.whenToUse?'<b>'+(br?'Quando usar':'When to use')+'</b> · '+h(s.whenToUse):''),
-        Breakdown:box('chunks',breakdown),Patterns:patterns,Examples:s.examples.map(x=>example(x)).join(''),
-        Details:s.focusNotes.map((f,i)=>details(f.term,ja(renderReading(corrected(f.term,f.reading,focusTokens[i]||[]),p))+box('context',h(f.sourceForm))+h(f.explanation))).join('')+
-            s.details.map(d=>details([d.target,d.title].filter(Boolean).join(' · '),h(d.explanation)+d.items.map(x=>example(x)).join(''))).join(''),
+        Breakdown:box('chunks',breakdown),Patterns:details(br?'Aprender a estrutura':'Learn the structure',patterns+s.examples.map(x=>example(x,false,true)).join('')),Examples:'',
+        Details:details(br?'Aprofundamento e nuances':'Deeper understanding and nuances',s.focusNotes.map((f,i)=>details(f.term,ja(renderReading(corrected(f.term,f.reading,focusTokens[i]||[]),p))+box('context',h(f.sourceForm))+h(f.explanation))).join('')+
+            s.details.map(d=>details([d.target,d.title].filter(Boolean).join(' · '),h(d.explanation)+d.items.map(x=>example(x)).join(''))).join('')),
         ProductionCue:prod?h(prod.cue):'',ProductionSituation:prod?h(prod.situation)+' · '+label(prod.requestedRegister):'',
         ProductionHint:prod?details(br?'Pista':'Hint',ja(h(prod.target))):'',ProductionAnswer:prod?answer(prod.answer):'',
         ProductionVariants:prod?Array.from(new Set(prod.variants.map(v=>v.register))).map(register=>
