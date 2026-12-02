@@ -149,8 +149,8 @@ function CardPreview({fields,template,image,audioClip,fileBacked,source}:MediaPr
         {fileBacked && (image||audioClip) && !loadFileMedia &&
             <Button onClick={()=>setLoadFileMedia(true)}>Load selected scene media in preview</Button>}
         {error && <small role="alert">{error}</small>}
-        <iframe title="Japanese card preview" sandbox="" style={{width:'100%',height:'17rem',border:0}}
-            srcDoc={'<!doctype html><meta name="viewport" content="width=device-width"><style>'+japaneseModel.css+
+        <iframe title="Japanese card preview" sandbox="allow-same-origin" style={{width:'100%',height:'17rem',border:0}}
+            srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src data:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width"><style>`+japaneseModel.css+
             'audio{max-width:100%}@media(prefers-color-scheme:dark){.card{background:#222;color:#eee;--q:#d1aff3;--e:#93cdf4;--p:#edc272;--a:#9ed7a3;--end:#f3a9c8}}</style><body class="card">'+
             preview(template,{...fields,...media,Source:escapeHtml(source||'')})}/>
     </>;
