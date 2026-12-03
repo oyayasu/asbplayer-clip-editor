@@ -28,6 +28,7 @@ export async function recordScene(media:HTMLMediaElement,start:number,end:number
     signal.addEventListener('abort',abort,{once:true});
     const timer=setTimeout(()=>stop(Error('Playback stalled during video capture.')),end-start+15000);
     let recorder:MediaRecorder|undefined, stream:MediaStream|undefined, monitor=0;
+    let picture:MediaStream|undefined, frame:number|undefined;
     try{
         if(signal.aborted)throw Error('Video capture cancelled.');
         for(const event of ['emptied','error','encrypted'])v.addEventListener(event,()=>stop(Error('The source changed or cannot be captured.')),{signal:events.signal});
@@ -39,7 +40,21 @@ export async function recordScene(media:HTMLMediaElement,start:number,end:number
         stream=(v.captureStream||v.mozCaptureStream)!.call(v);
         if(!stream.getVideoTracks().length || !stream.getAudioTracks().length)
             throw Error('This player did not expose both picture and original audio.');
-        recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:1800000});
+        const canvas=document.createElement('canvas');
+        const scale=Math.min(1,360/v.videoHeight);
+        canvas.width=Math.max(1,Math.round(v.videoWidth*scale));
+        canvas.height=Math.max(1,Math.round(v.videoHeight*scale));
+        const context=canvas.getContext('2d',{alpha:false});
+        if(!context)throw Error('Cannot resize the video. Use Image.');
+        const draw=()=>{
+            try{context.drawImage(v,0,0,canvas.width,canvas.height);}
+            catch{stop(Error('This player cannot provide readable video frames.'));return;}
+            frame=v.requestVideoFrameCallback(draw);
+        };
+        draw();
+        picture=canvas.captureStream(30);
+        const output=new MediaStream([...picture.getVideoTracks(),...stream.getAudioTracks()]);
+        recorder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:400000,audioBitsPerSecond:256000});
         const chunks:Blob[]=[];let bytes=0;
         recorder.ondataavailable=e=>{
             bytes+=e.data.size;
@@ -71,6 +86,8 @@ export async function recordScene(media:HTMLMediaElement,start:number,end:number
     }finally{
         clearTimeout(timer);clearInterval(monitor);events.abort();signal.removeEventListener('abort',abort);
         if(recorder&&recorder.state!=='inactive')recorder.stop();
+        if(frame!==undefined)v.cancelVideoFrameCallback(frame);
+        picture?.getTracks().forEach(t=>t.stop());
         stream?.getTracks().forEach(t=>t.stop());
         if(v.currentSrc===src&&v.isConnected){v.pause();v.playbackRate=rate;v.currentTime=original;if(!paused)void v.play().catch(()=>{});}
     }

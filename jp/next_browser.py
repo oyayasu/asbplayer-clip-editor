@@ -54,6 +54,11 @@ def automatic_flow(ctx, page, frame, previews):
 def scene_flow(ctx,evaluate,profile,message,site="fixture"):
     video=Path(profile)/'stremio-scene.webm'
     video.write_bytes(base64.b64decode((folder/'scene.webm.b64').read_bytes()))
+    if site=='fixture':
+        # Scaled, moving reference input exercises real downsampling in both installed browsers.
+        larger=Path(profile)/'stremio-720p.webm'
+        subprocess.run(['ffmpeg','-y','-loglevel','error','-i',str(video),'-vf','scale=1080:720,fps=30','-c:v','libvpx','-deadline','realtime','-threads','2','-c:a','copy',str(larger)],check=True)
+        video=larger
     page=ctx.new_page()
     url='https://web.stremio.com/'
     content=video.read_bytes()
@@ -126,8 +131,13 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture"):
         raise
     captured=Path(profile)/'recorded.webm'
     captured.write_bytes(base64.b64decode(recorded.first.get_attribute('src').split(',',1)[1]))
-    result=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries','stream=index,codec_name:packet=stream_index,pts_time','-of','json',str(captured)]))
+    result=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries','stream=index,codec_name,width,height,avg_frame_rate,channels,sample_rate:packet=stream_index,pts_time','-of','json',str(captured)]))
     assert {s['codec_name'] for s in result['streams']}=={'opus','vp8'}
+    video_stream=next(s for s in result['streams'] if s['codec_name']=='vp8')
+    assert video_stream['height']<=360
+    if site=='fixture':
+        assert (video_stream['width'],video_stream['height'])==(540,360),video_stream
+    print('Measured compressed clip',result['streams'],captured.stat().st_size,'bytes',flush=True)
     ends=[max(float(p['pts_time']) for p in result['packets'] if p['stream_index']==s['index']) for s in result['streams']]
     assert all(.8<t<1.4 for t in ends) and abs(ends[0]-ends[1])<.2,ends
     print('PASS',site,'Stremio player selected 1.10 s; VP8 and Opus last timestamps:',ends,flush=True)

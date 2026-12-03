@@ -55,3 +55,76 @@
                          interval={timestampInterval}
                          boundary={timestampBoundaryInterval}
                          subtitles={card.surroundingSubtitles}
+--- a/common/app/components/SubtitlePlayer.tsx
++++ b/common/app/components/SubtitlePlayer.tsx
+@@ -1,3 +1,4 @@
++import {SidebarReadings} from '../../components/japanese/Offline';
+ import { effectiveSettings } from '@project/common/settings/settings-recipes';
+ import type { ForwardedRef, ReactNode, Ref } from 'react';
+ import React, { useCallback, useEffect, useMemo, useState, useRef, useImperativeHandle } from 'react';
+@@ -443,13 +444,15 @@
+     const { t } = useTranslation();
+     const className = `${compressed ? classes.compressedSubtitle : classes.subtitle} asb-subtitles`.trim();
+     const disabledClassName = disabled ? classes.disabledSubtitle : '';
++    const sidebar=React.useContext(SidebarReadings);
++    const reading=!rendered?.richText && !rendered?.richTextOnHover && !subtitle.text.includes('<') ? sidebar?.(subtitle.text) : undefined;
+     const content = subtitle.textImage ? (
+         <SubtitleTextImage availableWidth={window.screen.availWidth / 2} subtitle={subtitle} scale={1} />
+     ) : (
+         <span
+             className={disabledClassName}
+             dangerouslySetInnerHTML={{
+-                __html: getAnnotationsHtml(subtitle.text, rendered?.richText, rendered?.richTextOnHover),
++                __html: reading ?? getAnnotationsHtml(subtitle.text, rendered?.richText, rendered?.richTextOnHover),
+             }}
+             data-track={subtitle.track}
+             {...{ [ASB_SUBTITLE_INDEX_ATTRIBUTE]: subtitle.index }}
+--- a/extension/src/ui/components/SidePanel.tsx
++++ b/extension/src/ui/components/SidePanel.tsx
+@@ -1,3 +1,6 @@
++import {SidebarReadings,useReadings} from '@project/common/components/japanese/Offline';
++import {preferences,defaults,renderReading} from '@project/common/components/japanese/Readings';
++const sidebarService=(message:any)=>browser.runtime.sendMessage({action:'ASB_JAPANESE',...message});
+ import project from '@project/common/project';
+ import { asbError } from '@project/common/util/log';
+ import { download, timeDurationDisplay } from '@project/common/util';
+@@ -129,6 +132,21 @@
+         ]
+     );
+     const [subtitles, setSubtitles] = useState<DisplaySubtitleModel[]>();
++    const [jpPrefs,setJpPrefs]=useState(defaults);
++    useEffect(()=>{
++        let active=true;
++        const changed=(changes:Record<string,any>,area:string)=>{
++            if(area==='local'&&changes.japaneseStudy){active=false;setJpPrefs(preferences(changes.japaneseStudy.newValue));}
++        };
++        browser.storage.onChanged.addListener(changed);
++        void browser.storage.local.get('japaneseStudy').then(r=>{if(active)setJpPrefs(preferences(r.japaneseStudy as any));});
++        return ()=>{active=false;browser.storage.onChanged.removeListener(changed);};
++    },[]);
++    const sidebarReadings=useReadings(jpPrefs.study==='Japanese'&&jpPrefs.mode!=='off'?(subtitles||[]).map(s=>s.text):[],sidebarService);
++    const sidebarHtml=useCallback((text:string)=>{
++        const tokens=sidebarReadings.get(text);
++        return jpPrefs.study==='Japanese'&&tokens?renderReading(tokens,jpPrefs):undefined;
++    },[sidebarReadings,jpPrefs]);
+     const [subtitleFileNames, setSubtitleFileNames] = useState<string[]>();
+     const [canDownloadSubtitles, setCanDownloadSubtitles] = useState<boolean>(true);
+     const [alert, setAlert] = useState<string>();
+@@ -748,7 +766,7 @@
+                     ) : (
+                         <>
+                             <SidePanelRecordingOverlay show={recordingAudio} />
+-                            <Player
++                            <SidebarReadings.Provider value={sidebarHtml}><Player
+                                 supportsDictionaryPlayback
+                                 ref={playerRef}
+                                 origin={browser.runtime.getURL('/sidepanel.html')}
+@@ -807,7 +825,7 @@
+                                 disableKeyEvents={false}
+                                 miningContext={miningContext}
+                                 keyBinder={keyBinder}
+-                            />
++                            /></SidebarReadings.Provider>
+                             <StatisticsDrawer
+                                 mediaId={syncedVideoTab?.src}
+                                 open={statisticsOpen || extensionRequestedLocation === 'statistics'}

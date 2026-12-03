@@ -1,7 +1,7 @@
 import {responseObject} from './Response';
 import {blank,contract,roles,registers,validate,type Identity,type Study} from './Contract';
 import {layoutMap} from './Layout';
-import {parseNotation,type Token} from './Readings';
+import {notation,han,parseNotation,type Token} from './Readings';
 export type {Identity,Study};
 export const focusTerms=(text:string)=>Array.from(new Set(text.split('\n').map(t=>t.trim()).filter(Boolean)));
 export function prompt(identity:Identity) {
@@ -89,4 +89,30 @@ export function parseStudy(raw:string,id:Identity,comprehensionOnly=false):Study
         p.variants.forEach((x,i)=>check(x,'production.variants['+i+']'));
     }
     return s;
+}
+
+// Retry only reading-field errors. A dictionary response must cover the exact phrase and
+// supply readings for every kanji-bearing token. Lexical and identity errors stay blocking.
+export async function importStudy(input:string,id:Identity,only:boolean,
+    read:(texts:string[])=>Promise<{tokens?:Token[][]}>) {
+    let candidate=input;
+    const attempted=new Set<string>();
+    while(true){
+        try{return parseStudy(candidate,id,only);}
+        catch(error){
+            const match=/^((?:(?:examples\[\d+\]|details\[\d+\]\.items\[\d+\]|focusNotes\[\d+\]|production\.(?:answer|variants\[\d+\]))\.)?reading):/.exec((error as Error).message);
+            if(!match || attempted.has(match[1]))throw error;
+            attempted.add(match[1]);
+            const object=responseObject(candidate);
+            const keys=match[1].replace(/\[(\d+)\]/g,'.$1').split('.');
+            const item=keys.slice(0,-1).reduce((o,key)=>o[key],object);
+            const text=item.ja??item.term??item.sentence;
+            if(typeof text!=='string')throw error;
+            const tokens=(await read([text])).tokens?.[0];
+            if(!tokens || tokens.map(t=>t.text).join('')!==text ||
+                tokens.some(t=>han.test(t.text)&&!t.reading))throw error;
+            item.reading=notation(tokens);
+            candidate=JSON.stringify(object);
+        }
+    }
 }

@@ -26,6 +26,11 @@ export function responseObject(raw: string) {
     if (!source.startsWith('{')) {
         const fenced = /^[^{}`]*```(?:json)?[^\S\r\n]*\r?\n([\s\S]*?)\r?\n```[^{}`]*$/i.exec(source);
         if (fenced) source = fenced[1].trim();
+        else {
+            // Permit plain prose around one object, but never extract an object from an array or another example.
+            const wrapped = /^[^{}[\]`"]*(\{[\s\S]*\})[^{}[\]`"]*$/.exec(source);
+            if (wrapped) source = wrapped[1];
+        }
     }
     try {
         const data = JSON.parse(structuralWhitespace(source));

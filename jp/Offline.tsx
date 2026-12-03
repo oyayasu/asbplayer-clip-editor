@@ -29,3 +29,6 @@ export function Annotated({text,prefs,service}:{text:string;prefs:Preferences;se
     const tokens=useReadings([text],service).get(text);
     return tokens?<span lang="ja" dangerouslySetInnerHTML={{__html:renderReading(tokens,prefs)}}/>:<span lang="ja">{text}</span>;
 }
+
+// The player is shared with the standalone app. Only the extension sidebar supplies this context.
+export const SidebarReadings=React.createContext<((text:string)=>string|undefined)|undefined>(undefined);

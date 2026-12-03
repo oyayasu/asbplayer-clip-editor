@@ -2,10 +2,10 @@ import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Box,Button,Checkbox,FormControlLabel,IconButton,Stack,TextField,Typography} from '@mui/material';
 import {contextualTerm,corrected,notation,renderReading,type Token,type Preferences} from './Readings';
 import {blank,contract,exercise,type Identity,type Study} from './Contract';
-import {focusTerms,parseStudy,prompt} from './Study';
+import {importStudy,focusTerms,parseStudy,prompt} from './Study';
 import {japaneseModel,noteFields,preview,decks} from './Cards';
 import {createPortal} from 'react-dom';
-import {useReadings} from './Offline';
+import {Annotated,useReadings} from './Offline';
 import {Choice} from './Controls';
 import {Fields} from './Fields';
 import type {AudioClip} from '@project/common/audio-clip';
@@ -21,6 +21,7 @@ function persist(k:string,v:string){try{localStorage.setItem(k,v);}catch{/* priv
 export default function Panel(props:Props){
     const {sentence,initialTerm,prefs,save}=props;
     const [focus,setFocus]=useState([initialTerm]);
+    const [activeFocus,setActiveFocus]=useState(-1);
     const terms=useMemo(()=>focusTerms(focus.join('\n')),[focus]);
     const definitionLanguage=prefs.definition??(saved('asb-json-definition-language','pt-BR')==='en-US'?'en-US':'pt-BR');
     const identity=useMemo(()=>({sentence,focusTerms:terms,definitionLanguage}),[sentence,terms,definitionLanguage]);
@@ -35,12 +36,13 @@ export default function Panel(props:Props){
             setNotice('Sentence changed. Review a new analysis before exporting.');
         }
     },[sentence]);
-    return <Box sx={{display:'grid',gap:1.5,my:2}}>
+    return <Box sx={theme=>({display:'grid',gap:1,my:1,'& .MuiButton-outlinedPrimary,& .MuiButton-textPrimary':{color:theme.palette.mode==='dark'?'#f48fb1':'#9c2857'},'& .MuiButton-containedPrimary':{backgroundColor:theme.palette.mode==='dark'?'#f48fb1':'#9c2857',color:theme.palette.mode==='dark'?'#222':'#fff'}})}>
         <Stack spacing={1}>
             {focus.map((v,i)=><Stack key={i} direction="row" alignItems="center">
-                <TextField label={i===0?'Focus (optional)':'Additional focus '+(i+1)} size="small" fullWidth value={v}
+                {v && activeFocus!==i ? <Button type="button" aria-label={'Edit focus '+(i+1)} sx={{textTransform:'none',justifyContent:'start',flex:1}} onClick={()=>setActiveFocus(i)}><Annotated text={v} prefs={prefs} service={props.service}/></Button> :
+                <TextField onFocus={()=>setActiveFocus(i)} onBlur={()=>setActiveFocus(-1)} autoFocus={activeFocus===i} label={i===0?'Focus (optional)':'Additional focus '+(i+1)} size="small" fullWidth value={v}
                     helperText={i===0?'Leave empty to study the entire sentence.':undefined}
-                    onChange={e=>{invalidate();setFocus(focus.map((old,j)=>i===j?e.target.value:old));}}/>
+                    onChange={e=>{invalidate();setFocus(focus.map((old,j)=>i===j?e.target.value:old));}}/>}
                 {focus.length>1 && <IconButton color="primary" aria-label={'Remove focus '+(i+1)} onClick={()=>setFocus(focus.filter((_,j)=>j!==i))}>−</IconButton>}
                 {i===focus.length-1 && <IconButton color="primary" aria-label="Add focus" onClick={()=>setFocus([...focus,''])}>+</IconButton>}
             </Stack>)}
@@ -93,8 +95,12 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...medi
         }catch(e){return {fields:null,error:(e as Error).message};}
     },[id,draft,prefs,production,local,readings]);
     useLayoutEffect(()=>{onFields(editingRaw?null:result.fields);},[onFields,result,editingRaw]);
-    function apply(input:string,comprehensionOnly=false){
-        const s=parseStudy(input,id,comprehensionOnly);
+    async function apply(input:string,comprehensionOnly=false){
+        const current=revision.current;
+        let s:Study;
+        try{s=await importStudy(input,id,comprehensionOnly,texts=>service({op:'read',texts}));}
+        catch(e){if(active.current&&current===revision.current)setError((e as Error).message);return;}
+        if(!active.current||current!==revision.current)return;
         ++revision.current;
         setDraft(s);include(!!s.production);setEditingRaw(false);setRaw(input);setDirty(true);setError('');applied();
     }
@@ -105,7 +111,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...medi
             const r=await relay({provider,prompt:modelPrompt});if(!active.current)return;
             if(revision.current!==requestedRevision)return;
             if(!r.ok)throw Error(r.error||'Relay failed');setRaw(r.response||'');setEditingRaw(true);apply(r.response||'');
-        }catch(e){if(active.current)setError((e as Error).message);}finally{if(active.current)setBusy(false);}
+        }catch(e){if(active.current&&requestedRevision===revision.current)setError((e as Error).message);}finally{if(active.current)setBusy(false);}
     }
     function editor(k:'register'|'whenToUse'|'chunks'|'focusNotes'|'patterns'|'examples'|'details'){
         return <Fields key={k} name={k} shape={contract.fields[k]} value={draft[k]} change={v=>edit(k,v)}/>;
@@ -119,7 +125,6 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...medi
     </>;
     return <Box sx={{display:'grid',gap:1.3,'& fieldset':{minWidth:0,mb:1},'& .jp-label':{display:'grid',my:1},'& textarea':{maxWidth:'100%'}}}>
         {media.sentenceHost && createPortal(sentenceReading,media.sentenceHost)}
-        {draft.focusNotes.map((f,i)=><div key={f.term}><span lang="ja" dangerouslySetInnerHTML={{__html:renderReading(local[i+1]||[{text:f.term}],prefs)}}/></div>)}
         <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
         {mode==='automatic'?<Button size="small" variant="contained" disabled={busy||!id.sentence.trim()} onClick={fill}>{busy?'Waiting for response…':'Fill'}</Button>:<>
             <Button size="small" variant="outlined" disabled={!id.sentence.trim()} onClick={async()=>{try{await navigator.clipboard.writeText(modelPrompt);}catch{show(true);}}}>Copy prompt</Button>
@@ -128,7 +133,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...medi
                 let input='';
                 try{input=await navigator.clipboard.readText();}catch{/* Direct paste below. */}
                 if(!active.current||revision.current!==current)return;
-                if(input){setRaw(input);setEditingRaw(true);try{apply(input);return;}catch(e){setError((e as Error).message);}}
+                if(input){setRaw(input);setEditingRaw(true);await apply(input);return;}
                 if(rawEditor.current){
                     rawEditor.current.open=true;
                     rawEditor.current.querySelector('textarea')?.focus();

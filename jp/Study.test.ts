@@ -112,8 +112,20 @@ test('reported copied formatting is repaired only outside strings; incomplete an
     const raw=JSON.stringify(original,null,2).replace(/\n/g,'\\\n&#x20;');
     const fenced='Response:\n```json\n'+raw+'\n```';
     expect(parseStudy(fenced,id(original)).translation).toEqual(original.translation);
-    for(const bad of [raw.slice(0,-1),fenced+'\n'+fenced,raw+' '+raw])expect(()=>parseStudy(bad,id(original))).toThrow('JSON');
+    expect(parseStudy('Resposta:\n'+raw+'\nFim.',id(original)).translation).toEqual(original.translation);
+    for(const bad of ['['+raw+']',raw.slice(0,-1),fenced+'\n'+fenced,raw+' '+raw])expect(()=>parseStudy(bad,id(original))).toThrow('JSON');
     for(const ja of ['暑あついなあ。','高たかいなあ。','難むずかしいなあ。','重おもっ！','黙だまれ！','隣となりの部屋へやがうるさい。','味あじにうるさい。','寒さむいのう。'])
         expect(()=>parse({...original,examples:[{ja,translation:'exemplo'}]})).toThrow('examples[0].ja');
     expect(parse({...original,examples:[{ja:'暑いなあ。',reading:'暑[あつ]いなあ。',translation:'Que calor.'}]}).sentence).toBe(sentence);
+});
+
+test('offline recovery replaces only uncertain readings from known, aligned tokens',async()=>{
+    const {importStudy}=await import('./Study');
+    const sample={...question,examples:[{ja:'暑いなあ。',reading:'余計[よけい]',translation:'Que calor.'}]};
+    const known=[{text:'暑い',reading:'あつい'},{text:'なあ。'}];
+    const read=jest.fn(async()=>({tokens:[known]}));
+    const result=await importStudy(JSON.stringify(sample),id(sample),false,read);
+    expect(result.examples[0].reading).toBe('暑[あつ]いなあ。');
+    expect(result.examples[0].ja).toBe(sample.examples[0].ja);
+    await expect(importStudy(JSON.stringify(sample),id(sample),false,async()=>({tokens:[[{text:'暑いなあ。'}]]}))).rejects.toThrow('examples[0].reading');
 });
