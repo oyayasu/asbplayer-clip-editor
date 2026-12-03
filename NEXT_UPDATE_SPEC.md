@@ -1275,3 +1275,7 @@ Only after making meaningful progress on this critical issue, implement the mutu
 Avoid unrelated refactoring, interface redesign or feature additions.
 
 The objective is to deliver a stable final Chromium version of the extension.
+### Follow-up from installed Brave
+
+After a successful send, the relay reported “Conversation changed after submission.”
+Keep the submitted request across ChatGPT new-chat and project initialization and canonical redirects within the same document. After a path change, require the submitted user turn or its exact response receipt before accepting an assistant reply. Stop on unrelated conversation navigation. Record route shapes and a short request identifier only. Exercise the real content script and the installed Chromium editor with post-submit route changes.

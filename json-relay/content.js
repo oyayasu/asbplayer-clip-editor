@@ -89,6 +89,7 @@ function nodesFor(config, field, visibleOnly=true) {
   }
   return {nodes:[],selector:''};
 }
+const userSelector='user-query,[data-message-author-role="user"],[data-turn="user"],[data-role="user"],[data-content-search-unit-key$=":user"]';
 const turnSelector='[data-turn="assistant"],article,[data-testid^="conversation-turn-"],model-response,[data-test-id="model-response"]';
 const authorSelector='[data-message-author-role="assistant"],[data-role="assistant"],[data-testid="assistant-message"],[data-content-search-unit-key$=":assistant"]';
 function turnOf(node) {
@@ -97,7 +98,7 @@ function turnOf(node) {
 function responses(config) {
   const turns=new Set();
   for(const node of document.querySelectorAll(config.reply.join(','))){
-    if(!node.closest('user-query,[data-message-author-role="user"],[data-turn="user"]'))turns.add(turnOf(node));
+    if(!node.closest(userSelector))turns.add(turnOf(node));
   }
   return Array.from(turns).filter(turn=>!Array.from(turns).some(other=>other!==turn && other.contains(turn)));
 }
@@ -138,6 +139,23 @@ function hasReceipt(text,id){
     return Object.keys(value).at(-1)==='_asbReceipt' && value._asbReceipt===id;
   }catch{return false;}
 }
+// Keep conversation IDs in this document only. Diagnostics use route shapes.
+function chatRoute(path) {
+  const normalized=path.replace(/\/+$/,'');
+  if(!normalized || normalized==='/app')return {kind:'home'};
+  const direct=/^\/c\/([^/]+)$/.exec(normalized);
+  if(direct)return {kind:'conversation',thread:direct[1]};
+  const scoped=/^\/g\/(g-[^/]+)(?:\/project|\/c\/([^/]+))?$/.exec(normalized);
+  if(!scoped)return {kind:'other'};
+  // Projects and custom GPTs may gain or lose their display slug on canonicalization.
+  const segment=scoped[1];
+  const scopePattern=segment.startsWith('g-p-')
+    ? /^g-p-(?:[a-f\d]{32}|[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})(?=-|$)/i
+    : /^g-[a-z\d]+(?=-|$)/i;
+  const scope=scopePattern.exec(segment)?.[0] || segment;
+  return {kind:scoped[2]?'scoped-conversation':'scoped-home',scope,thread:scoped[2]};
+}
+
 function chooseInput(config) { return nodesFor(config,'input').nodes.at(-1) || null; }
 function chooseSend(config,input) {
   const scope=input?.closest('form, input-area-v2, [data-composer-root], .input-area-container');
@@ -203,7 +221,6 @@ async function perform(prompt,requestId) {
   try {
     if(isBusy(config))throw Error('Wait for the current AI response to finish before using Fill.');
     const before=responses(config);
-    const userSelector='user-query,[data-message-author-role="user"],[data-turn="user"]';
     const userNodes=new Set(document.querySelectorAll(userSelector));
     const userTexts=new Set(Array.from(userNodes,n=>n.textContent));
     const baselineNodes=new Set(before);
@@ -223,6 +240,9 @@ async function perform(prompt,requestId) {
 
     const initialPath=location.pathname;
     let path=initialPath;
+    let route=chatRoute(path);
+    let thread=route.thread, scope=route.scope;
+    let transitions=0, routeError='';
     const started=Date.now();
     let latest='', changed=started, evidence='', saw=false, sawBusy=false, turnKey='', candidate;
     let wake, timer;
@@ -235,22 +255,52 @@ async function perform(prompt,requestId) {
       attributeFilter:['aria-busy','aria-label','data-is-streaming','data-message-status','data-testid','class']});
     checkNow=signal;
     const nextChange=()=>new Promise(resolve=>{wake=resolve;timer=setTimeout(signal,1000);});
+    const observePath=(event)=>{
+      const nextPath=location.pathname;
+      if(path===nextPath || routeError)return;
+      const next=chatRoute(nextPath);
+      const allowed=config.id==='chatgpt'
+        ? event?.navigationType!=='traverse' && route.kind!=='other' && next.kind!=='other' &&
+          (!thread || next.thread===thread) &&
+          (!scope || !next.scope || scope===next.scope)
+        : path===initialPath && ['/','/app','/app/'].includes(initialPath);
+      transitions++;
+      console.info('[ASB relay]',requestId.slice(0,8),config.id,'route',transitions,route.kind,next.kind,
+        allowed?'observing':'rejected');
+      if(!allowed)routeError='Conversation changed after submission. Retry from the current conversation.';
+      path=nextPath;
+      route=next;
+      thread=thread || next.thread;
+      scope=scope || next.scope;
+      if(config.id==='chatgpt'){
+        // Re-establish ownership and completion on the destination DOM.
+        latest='';candidate=undefined;turnKey='';sawBusy=false;saw=false;
+      }
+      signal();
+    };
+    // An SPA can replace several history entries between observer/poll ticks.
+    globalThis.navigation?.addEventListener('currententrychange',observePath);
     try{
       button.click();
       if(requestId)void chrome.runtime.sendMessage({action:'ASB_RELAY_SENT',requestId}).catch(()=>{});
       while(Date.now()-started<12*60_000){
-        if(location.pathname!==path){
-          if(path!==initialPath || !['/','/app','/app/'].includes(initialPath))
-            throw Error('Conversation changed after submission. Retry from the current conversation.');
-          path=location.pathname;
-        }
+        observePath();
+        if(routeError)throw Error(routeError);
+        const needsCorrelation=config.id==='chatgpt' && transitions>0;
         const streaming=isBusy(config);
-        if(streaming)sawBusy=true;
         const users=Array.from(document.querySelectorAll(userSelector));
         const latestUser=users.at(-1);
         const ourPrompt=latestUser?.textContent?.includes(requestId);
-        if(latestUser && !ourPrompt && !userNodes.has(latestUser) && !userTexts.has(latestUser.textContent))
+        if(streaming && (!needsCorrelation || ourPrompt))sawBusy=true;
+        const otherUser=latestUser && !ourPrompt && !userNodes.has(latestUser) && !userTexts.has(latestUser.textContent);
+        const superseded=latestUser && !ourPrompt && users.some(node=>node.textContent.includes(requestId));
+        if(superseded || (otherUser && !needsCorrelation))
           throw Error('Another user turn appeared after submission. The response was not imported.');
+        if(needsCorrelation && otherUser){
+          // Wait while historical user turns hydrate ahead of the submitted turn.
+          await nextChange();
+          continue;
+        }
         const fresh=[];
         for(const turn of responses(config)){
           const id=messageId(turn);
@@ -262,6 +312,7 @@ async function perform(prompt,requestId) {
           const value=responseText(turn);
           if(!value || previousTexts.has(value) && !ourPrompt)continue;
           const receipt=hasReceipt(value,requestId);
+          if(needsCorrelation && !receipt && (!ourPrompt || previousTexts.has(value) || value.includes('"_asbReceipt"')))continue;
           if(value.includes('"_asbReceipt"') && !value.includes(requestId))continue;
           if(!existing||receipt)fresh.push({turn,id,value,receipt});
         }
@@ -273,6 +324,7 @@ async function perform(prompt,requestId) {
             if(n.closest(userSelector+',form,[contenteditable="true"]') || !n.textContent.includes(requestId))continue;
             const turn=turnOf(n);
             const value=responseText(turn);
+            if(ourPrompt && !(latestUser.compareDocumentPosition(turn)&Node.DOCUMENT_POSITION_FOLLOWING))continue;
             if(hasReceipt(value,requestId) && !fresh.some(v=>v.value===value))fresh.push({turn,id:requestId,value,receipt:true});
           }
         }
@@ -288,7 +340,7 @@ async function perform(prompt,requestId) {
           if(inFlight)sawBusy=true;
           evidence=isComplete(config,turn)?'turn-action':receipt?'request-receipt':sawBusy?'generation-ended':'';
           if(!inFlight && evidence && Date.now()-changed>=2000){
-            console.info('[ASB relay]',requestId,config.id,'response collected',evidence);
+            console.info('[ASB relay]',requestId.slice(0,8),config.id,'response collected',evidence);
             return latest;
           }
         }
@@ -298,7 +350,10 @@ async function perform(prompt,requestId) {
       }
       const stage=saw?'Assistant response detected; completion unconfirmed.':'Prompt submitted; no matching assistant response detected.';
       throw Error(stage+' Visible tab: '+!document.hidden+'. Generation indicator seen: '+sawBusy+'.');
-    }finally{checkNow=undefined;observer.disconnect();clearTimeout(scheduled);clearTimeout(timer);wake=undefined;}
+    }finally{
+      globalThis.navigation?.removeEventListener('currententrychange',observePath);
+      checkNow=undefined;observer.disconnect();clearTimeout(scheduled);clearTimeout(timer);wake=undefined;
+    }
   } finally { active=false; }
 }
 

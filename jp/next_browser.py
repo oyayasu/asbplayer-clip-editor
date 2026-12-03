@@ -22,9 +22,12 @@ def automatic_flow(ctx, page, frame, previews):
     ai=ctx.new_page()
     ai.route('https://chatgpt.com/**',lambda r:r.fulfill(content_type='text/html',body=
         '<form><textarea name="prompt"></textarea><button type="submit">Send</button></form>'))
-    ai.goto('https://chatgpt.com/')
+    ai.goto('https://chatgpt.com/g/g-p-fixture/project')
     ai.evaluate("""() => {document.querySelector('form').onsubmit=e=>{
-        e.preventDefault();window.promptData=JSON.parse(document.querySelector('textarea').value.split('Quoted DATA: ').pop());
+        e.preventDefault();
+        history.pushState({},'', '/g/g-p-fixture/c/fixture-thread');
+        setTimeout(()=>history.replaceState({},'', '/c/fixture-thread'),800);
+        window.promptData=JSON.parse(document.querySelector('textarea').value.split('Quoted DATA: ').pop());
         const reply=document.createElement('div');reply.dataset.messageAuthorRole='assistant';
         const article=document.createElement('article');article.dataset.turn='assistant';
         const reasoning=document.createElement('div');reasoning.className='markdown';reasoning.textContent='Thinking';article.append(reasoning);
@@ -42,6 +45,14 @@ def automatic_flow(ctx, page, frame, previews):
     expect(frame.get_by_role('alert').filter(has_text='sentence differs')).to_be_visible(timeout=35000)
     expect(export).to_be_disabled()
     if previews: page.screenshot(path=previews/'editor-rejected.png')
+    chat_translation='A resposta do projeto chegou.'
+    ai.evaluate('(data)=>window.reply=data',{**sample,'translation':chat_translation})
+    fill.click()
+    expect(frame.get_by_role('textbox',name='Translation',exact=True)).to_have_value(chat_translation,timeout=35000)
+    expect(export).to_be_enabled()
+    assert ai.url.endswith('/c/fixture-thread')
+    assert ai.evaluate('window.promptData.sentence')==captured
+    print('PASS background ChatGPT project initialization and canonical redirects through Fill, validation and Export readiness.',flush=True)
     # Simulate a second provider, an old completed turn and a paused stream.
     # The partial object is syntactically valid and matches the capture identity.
     ai.close()

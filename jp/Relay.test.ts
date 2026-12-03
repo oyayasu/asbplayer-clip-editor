@@ -2,10 +2,10 @@ import {readFileSync} from 'fs';
 import {resolve} from 'path';
 
 const source=readFileSync(resolve(__dirname,'../../../extension/public/json-relay/content.js'),'utf8');
-function provider(){
+function provider(location={hostname:'chatgpt.com',pathname:'/c/test'}, globals={}){
     let receive!:Function;
     const runtime={onMessage:{addListener:(listener:Function)=>{receive=listener;}},sendMessage:async()=>({})};
-    new Function('chrome','location','globalThis',source)({runtime},{hostname:'chatgpt.com',pathname:'/c/test'},{});
+    new Function('chrome','location','globalThis',source)({runtime},location,globals);
     return (action:string,requestId:string,prompt='test prompt')=>{
         let answer:any;
         receive({namespace:'asb-json-relay',action,requestId,prompt},{},(value:any)=>{answer=value;});
@@ -101,4 +101,128 @@ test('unrecognized assistant markup can deliver only a complete object carrying 
     };
     run('RUN',id);await jest.advanceTimersByTimeAsync(5000);
     expect(JSON.parse(run('STATUS',id).response)).toEqual({current:true,_asbReceipt:id});
+});
+
+function routeFixture(pathname:string, onSubmit:()=>void){
+    const location={hostname:'chatgpt.com',pathname};
+    const relay=provider(location);
+    const id='3fe67e1c-test-request';
+    document.querySelector('form')!.onsubmit=e=>{
+        e.preventDefault();
+        document.querySelector('textarea')!.value='';
+        onSubmit();
+    };
+    return {location,id,start:()=>relay('RUN',id),status:()=>relay('STATUS',id)};
+}
+
+function appendTurn(role:'assistant'|'user', text:string){
+    const turn=document.createElement('article');
+    turn.dataset.turn=role;
+    turn.dataset.messageStatus='complete';
+    turn.textContent=text;
+    document.body.append(turn);
+    return turn;
+}
+
+test.each([
+    ['/', '/c/new-chat', '/c/new-chat/'],
+    ['/g/g-p-private-title/project','/g/g-p-private-title/c/new-chat','/c/new-chat'],
+    ['/g/g-p-private-title/project','/','/g/g-p-private-title/c/new-chat'],
+    ['/c/new-chat','/g/g-p-private-title/c/new-chat','/c/new-chat/'],
+    ['/g/g-p-0123456789abcdef0123456789abcdef-private-title/project',
+        '/g/g-p-0123456789abcdef0123456789abcdef/c/new-chat','/c/new-chat/'],
+])('keeps the submitted request across %s → %s → %s',async(start,intermediate,end)=>{
+    const fixture=routeFixture(start,()=>{
+        fixture.location.pathname=intermediate;
+        // History hydrates before the request appears in the new thread.
+        appendTurn('assistant','{"old":true}');
+        setTimeout(()=>{
+            fixture.location.pathname=end;
+            appendTurn('assistant',JSON.stringify({current:true,_asbReceipt:fixture.id}));
+        },4200);
+    });
+    const log=jest.spyOn(console,'info').mockImplementation(()=>{});
+    try {
+        fixture.start();
+        await jest.advanceTimersByTimeAsync(4200);
+        expect(fixture.status()).toEqual({ok:true,pending:true});
+        await jest.advanceTimersByTimeAsync(6000);
+        expect(JSON.parse(fixture.status().response)).toEqual({current:true,_asbReceipt:fixture.id});
+        const diagnostics=JSON.stringify(log.mock.calls);
+        expect(diagnostics).toContain('route');
+        for(const privateValue of ['private-title','new-chat','"old"',fixture.id])expect(diagnostics).not.toContain(privateValue);
+    } finally {log.mockRestore();}
+});
+
+test('a remounted request user turn identifies the following completed answer without a receipt',async()=>{
+    const fixture=routeFixture('/g/g-p-fixture/project',()=>{
+        fixture.location.pathname='/g/g-p-fixture/c/new';
+        appendTurn('assistant','{"stale":true}');
+        setTimeout(()=>{
+            appendTurn('user','submitted prompt '+fixture.id);
+            appendTurn('assistant','{"mine":true}');
+        },3500);
+    });
+    fixture.start();
+    await jest.advanceTimersByTimeAsync(3400);
+    expect(fixture.status()).toEqual({ok:true,pending:true});
+    await jest.advanceTimersByTimeAsync(6500);
+    expect(fixture.status().response).toBe('{"mine":true}');
+});
+
+test.each([
+    ['/c/original','/c/unrelated'],
+    ['/g/g-p-project/c/original','/g/g-p-project/c/unrelated'],
+    ['/g/g-p-project/project','/g/g-p-unrelated/c/new'],
+    ['/c/original','/settings'],
+])('rejects unrelated navigation from %s to %s even with the submitted turn still mounted',async(from,to)=>{
+    const fixture=routeFixture(from,()=>{
+        appendTurn('user','submitted '+fixture.id);
+        appendTurn('assistant',JSON.stringify({_asbReceipt:fixture.id}));
+        setTimeout(()=>{fixture.location.pathname=to;},500);
+    });
+    fixture.start();
+    await jest.advanceTimersByTimeAsync(6000);
+    expect(fixture.status()).toMatchObject({ok:false,error:expect.stringContaining('Conversation changed after submission')});
+});
+
+test('a landing page binds the first thread ID and rejects a redirect to a second even before a reply',async()=>{
+    const fixture=routeFixture('/',()=>{
+        fixture.location.pathname='/c/first';
+        setTimeout(()=>{fixture.location.pathname='/c/other';appendTurn('assistant','{"other":true}');},1600);
+    });
+    fixture.start();await jest.advanceTimersByTimeAsync(6000);
+    expect(fixture.status()).toMatchObject({ok:false,error:expect.stringContaining('Conversation changed after submission')});
+});
+
+test('the navigation event sees a different conversation even when both redirects occur between polls',async()=>{
+    const location={hostname:'chatgpt.com',pathname:'/c/original'};
+    const navigation=new EventTarget();
+    const run=provider(location,{navigation}),id='rapid-redirect';
+    document.querySelector('form')!.onsubmit=e=>{
+        e.preventDefault();
+        for(const path of ['/c/different','/c/original']){
+            location.pathname=path;
+            navigation.dispatchEvent(new Event('currententrychange'));
+        }
+        appendTurn('assistant',JSON.stringify({_asbReceipt:id}));
+    };
+    run('RUN',id);await jest.advanceTimersByTimeAsync(5000);
+    expect(run('STATUS',id)).toMatchObject({ok:false,error:expect.stringContaining('Conversation changed after submission')});
+});
+
+test('route hydration skips a mismatched receipt and stops on a subsequent user turn',async()=>{
+    const fixture=routeFixture('/',()=>{
+        fixture.location.pathname='/c/new';
+        appendTurn('user','submitted '+fixture.id);
+        appendTurn('assistant',JSON.stringify({reference:fixture.id,_asbReceipt:'previous-request'}));
+        setTimeout(()=>{
+            appendTurn('user','another request');
+            appendTurn('assistant',JSON.stringify({_asbReceipt:fixture.id}));
+        },4000);
+    });
+    fixture.start();await jest.advanceTimersByTimeAsync(4200);
+    expect(fixture.status()).toEqual({ok:true,pending:true});
+    await jest.advanceTimersByTimeAsync(2500);
+    expect(fixture.status()).toMatchObject({ok:false,error:expect.stringContaining('Another user turn')});
 });
