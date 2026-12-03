@@ -159,7 +159,7 @@ jobs:
         run: pnpm --filter @project/extension run build
 
       - name: Validar manifesto
-        run: test -s asbplayer/extension/.output/chrome-mv3/manifest.json
+        run: python jp/check-package.py asbplayer/extension/.output/chrome-mv3
 
       - name: Prepare disposable desktop Anki
         run: |
@@ -174,7 +174,7 @@ jobs:
             libxtst6 libxkbfile1 libxshmfence1 libwayland-client0 libwayland-cursor0 \
             libwayland-egl1 libwayland-server0 libpulse-mainloop-glib0 \
             libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 libgstreamer-gl1.0-0 \
-            libatomic1 libxss1 ffmpeg mpv
+            libatomic1 libxss1 ffmpeg mpv fonts-noto-cjk
           python -m pip install 'aqt[qt6]==26.9.4'
           git clone --quiet https://github.com/FooSoft/anki-connect.git "$RUNNER_TEMP/anki-connect"
           git -C "$RUNNER_TEMP/anki-connect" checkout --quiet 2e4c81cca9ecbd426545fc8e55736b4ee6c35255

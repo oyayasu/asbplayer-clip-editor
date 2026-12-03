@@ -84,7 +84,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     page.goto('https://example.org/')
     msg = {'sender':'asbplayer-extension-to-video','message':{'command':'show-anki-ui','subtitleFileName':'sample.srt','word':'','text':sentence,
         'subtitle':{'text':sentence,'start':10,'end':2000,'originalStart':10,'originalEnd':2000,'track':0},'surroundingSubtitles':[]}}
-    msg['message']['surroundingSubtitles']=[msg['message']['subtitle']]
+    msg['message']['surroundingSubtitles']=[msg['message']['subtitle'],
+        {**msg['message']['subtitle'],'text':'明日は晴れる。','start':2100,'end':2700,'originalStart':2100,'originalEnd':2700}]
     msg['message'].update({
         'image':{'extension':'webm','base64':Path(__file__).with_name('fixture.webm.b64').read_text().strip()},
         'audio':{'extension':'mp3','paddingStart':0,'paddingEnd':0,'start':10,'end':210,

@@ -2,28 +2,35 @@ import React,{useEffect,useState} from 'react';
 import {contextualTerm,corrected,han,renderReading,type Preferences,type Token} from './Readings';
 import type {Service} from './Panel';
 
-export function useReadings(texts:string[], service?:Service) {
+const emptyReadings=new Map<string,Token[]>();
+
+export function useReadingBatch(texts:string[], service?:Service) {
     const key=JSON.stringify(Array.from(new Set(texts.filter(t=>han.test(t)))));
-    const [table,setTable]=useState<Map<string,Token[]>>(new Map());
+    const [result,setResult]=useState({key:'[]',table:emptyReadings,unavailable:false});
     useEffect(()=>{
         let active=true;
         async function read(){
-            if(!service)return;
+            if(!service||key==='[]')return;
             const lines:string[]=JSON.parse(key), next=new Map<string,Token[]>();
             for(let i=0;i<lines.length&&active;i+=64){
                 const batch=lines.slice(i,i+64);
                 const result=await service({op:'read',texts:batch});
+                if(!Array.isArray(result?.tokens))throw Error('Offline readings unavailable.');
                 batch.forEach((text,j)=>{
                     const tokens:Token[]|undefined=result?.tokens?.[j];
                     if(tokens?.map(t=>t.text).join('')===text)next.set(text,tokens);
                 });
             }
-            if(active)setTable(next);
+            if(active)setResult({key,table:next,unavailable:false});
         }
-        void read().catch(()=>{}); // Raw Japanese remains readable if the dictionary is unavailable.
+        void read().catch(()=>{if(active)setResult({key,table:emptyReadings,unavailable:true});});
         return ()=>{active=false;};
     },[key,service]);
-    return table;
+    const pending=!!service && key!=='[]' && key!==result.key;
+    return {table:result.key===key?result.table:emptyReadings,pending,unavailable:result.key===key&&result.unavailable};
+}
+export function useReadings(texts:string[],service?:Service) {
+    return useReadingBatch(texts,service).table;
 }
 export function Annotated({text,prefs,service,context,correction}:{text:string;prefs:Preferences;service:Service;context?:string;correction?:string}){
     const table=useReadings(context?[context,text]:[text],service);

@@ -6,7 +6,7 @@ import {importStudy,focusTerms,parseStudy,prompt} from './Study';
 import {japaneseModel,noteFields,preview,decks} from './Cards';
 import {v4 as uuid} from 'uuid';
 import {createPortal} from 'react-dom';
-import {Annotated,useReadings} from './Offline';
+import {Annotated,useReadingBatch} from './Offline';
 import {Choice} from './Controls';
 import {Fields,FieldReading} from './Fields';
 import type {AudioClip} from '@project/common/audio-clip';
@@ -108,7 +108,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,manual,
         else if(value && typeof value==='object')Object.values(value).forEach(collect);
     }
     collect(draft);
-    const readings=useReadings(japaneseStrings,service);
+    const {table:readings,pending:readingPending,unavailable}=useReadingBatch(prefs.mode==='off'?[]:japaneseStrings,service);
     const formatField=React.useCallback((text:string,reading='')=>{
         try{return renderReading(corrected(text,reading,readings.get(text)||[]),prefs);}
         catch{return escapeHtml(text);}
@@ -118,9 +118,10 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,manual,
             if(production&&!draft.production)throw Error('production: enter an exercise or turn off production.');
             const clean=parseStudy(JSON.stringify({...draft,reading:manual||draft.reading,production:production?draft.production:null}),id);
             if(!clean.reading&&!local.length)throw Error('reading: waiting for offline readings or a manual correction.');
+            if(readingPending)throw Error('Preparing offline furigana…');
             return {fields:noteFields(clean,prefs,production,local[0],local.slice(1),readings),error:''};
         }catch(e){return {fields:null,error:(e as Error).message};}
-    },[id,draft,prefs,production,local,readings,manual]);
+    },[id,draft,prefs,production,local,readings,manual,readingPending]);
     useLayoutEffect(()=>{onFields(editingRaw?null:result.fields);},[onFields,result,editingRaw]);
     async function apply(input:string,comprehensionOnly=false){
         const current=revision.current;
@@ -200,6 +201,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,manual,
         {(draft.productionReason||fields&&!draft.production)&&<small>{draft.productionReason||'This analysis includes comprehension only.'}</small>}
         {production&&<details onToggle={e=>setEditProduction(e.currentTarget.open)}><summary>Production · Edit</summary>{editProduction&&<Fields name="Production" shape={exercise} value={draft.production} change={v=>edit('production',v)}/>}</details>}
         {!error&&(editingRaw||dirty&&result.error)&&<small role="alert">{(editingRaw?'Apply or discard the JSON edits before exporting.':result.error)}</small>}
+        {unavailable&&<Typography variant="caption" role="status">Offline dictionary unavailable. Review the Japanese readings before export.</Typography>}
         {fields&&!editingRaw?<Typography variant="body2" role="status">Analysis ready · {production?'2 cards':'1 card'} → {decks[1]}{production?' + '+decks[2]:''}</Typography>:
             !dirty&&!error&&!editingRaw&&<Typography variant="body2">Fill or import an analysis to enable Export.</Typography>}
         {fields&&!editingRaw&&<section><Choice label="Card preview" value={String(idx)} options={production?[['0','Comprehension'],['1','Production']]:[['0','Comprehension']]} onChange={v=>setFace(Number(v))}/>

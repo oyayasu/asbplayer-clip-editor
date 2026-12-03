@@ -233,3 +233,13 @@
                              <StatisticsDrawer
                                  mediaId={syncedVideoTab?.src}
                                  open={statisticsOpen || extensionRequestedLocation === 'statistics'}
+--- a/extension/wxt.config.ts
++++ b/extension/wxt.config.ts
+@@ -155,7 +155,6 @@
+                         'mobile-video-overlay-ui.html',
+                         'statistics-overlay-ui.html',
+                         'statistics-overlay-one-uncollected-ui.html',
+-                        'statistics-overlay-one-uncollected-ui.js',
+                         'page-favicons/*',
+                         'content-scripts/video.css',
+                         'js/ui-frame-head.js',

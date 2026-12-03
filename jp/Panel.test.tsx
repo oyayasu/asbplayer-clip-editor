@@ -71,3 +71,30 @@ test('manual and relay apply the same whole-sentence data and discard late repli
         localStorage.clear();
     }
 });
+
+test('export waits for offline readings of newly imported card text',async()=>{
+    const host=document.createElement('div');
+    document.body.appendChild(host);
+    const root=createRoot(host), onFields=jest.fn();
+    let finish: (()=>void)|undefined;
+    const service=async({texts}:{texts:string[]})=>{
+        if(texts.includes(question.examples[0].ja)){
+            await new Promise<void>(resolve=>{finish=resolve;});
+        }
+        return {tokens:texts.map(text=>[{text}])};
+    };
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=>JSON.stringify(question)}});
+    try {
+        await act(async()=>root.render(<Panel sentence={question.sentence} initialTerm="" prefs={defaults}
+            save={jest.fn()} service={service} onFields={onFields}/>));
+        const paste=Array.from(host.querySelectorAll('button')).find(button=>button.textContent==='Paste JSON')!;
+        await act(async()=>paste.click());
+        expect(finish).toBeDefined();
+        expect(onFields.mock.calls.at(-1)?.[0]).toBeNull();
+        await act(async()=>finish!());
+        expect(onFields.mock.calls.at(-1)?.[0].ProductionCue).toBe(question.production.cue);
+    } finally {
+        act(()=>root.unmount());
+        host.remove();
+    }
+});
