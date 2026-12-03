@@ -127,7 +127,7 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture",english=False):
     source=url+'scene.webm'
     if site=='fixture':
         page.route(url+'**',serve)
-        player_url=url
+        player_url=url+('asb-fixture-english/' if english else '')
     else:
         if site=='direct':
             source='https://media.w3.org/2010/05/sintel/trailer.mp4'
@@ -167,6 +167,7 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture",english=False):
         frame=next((f for f in page.frames if f!=page.main_frame and f.get_by_label('Study language').count()),None)
         if frame:break
     assert frame,'Stremio fixture editor did not mount'
+    frame.get_by_label('Study language').select_option('English' if english else 'Japanese')
     control=frame.get_by_role('button',name='Video',exact=True)
     if site=='direct':
         expect(control).to_be_disabled()

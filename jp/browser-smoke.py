@@ -297,8 +297,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     print('PASS packaged side panel follows raw subtitle, full-word/off and custom color.',flush=True)
     print('PASS real video playback overlay and unmodified raw cue.')
     if 'firefox' not in root.name or os.getenv('JP_LIVE_STREMIO'):scene_flow(ctx,evaluate,profile,msg)
+    if os.getenv('JP_LIVE_ANKI_PROFILE'):scene_flow(ctx,evaluate,profile,msg,english=True)
     if os.getenv('JP_LIVE_STREMIO'):
         for mode in ('direct','deployed'):
             scene_flow(ctx,evaluate,profile,msg,site=mode)
-    if os.getenv('JP_LIVE_ANKI_PROFILE'):scene_flow(ctx,evaluate,profile,msg,english=True)
     ctx.close()
