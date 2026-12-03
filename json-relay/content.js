@@ -65,6 +65,7 @@ const GENERIC = {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let active = false;
+let checkNow;
 
 function profile() {
   const host = location.hostname;
@@ -112,9 +113,11 @@ function responseText(turn) {
   const pieces=sources.map(n=>{
     const copy=n.cloneNode(true);
     copy.querySelectorAll('button,[role="button"],[aria-hidden="true"],[hidden],script,style,model-thoughts').forEach(el=>el.remove());
-    const codes=Array.from(copy.querySelectorAll('pre code,code-block code'));
+    const candidates=Array.from(copy.querySelectorAll('pre,code-block code,.cm-content[contenteditable="false"],.cm-content[role="textbox"]'));
+    const codes=candidates.filter(n=>!candidates.some(other=>other!==n && n.contains(other)));
     if(codes.length===1){
-      const raw=codes[0].textContent;
+      const lines=codes[0].querySelectorAll('.cm-line');
+      const raw=lines.length?Array.from(lines,n=>n.textContent).join('\n'):codes[0].textContent;
       (codes[0].closest('pre,code-block')||codes[0]).remove();
       if(!/[{}]/.test(copy.textContent))return raw;
     }
@@ -151,6 +154,8 @@ function isBusy(config) {
 }
 function isComplete(config,node) {
   const turn=turnOf(node);
+  const finished='[data-message-status="complete"],[data-message-status="finished"]';
+  if(turn.matches(finished)||turn.querySelector(finished))return true;
   return config.complete.some(selector=>Array.from(turn.querySelectorAll(selector)).some(usable));
 }
 function fieldText(el) {
@@ -226,6 +231,7 @@ async function perform(prompt,requestId) {
     });
     observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,
       attributeFilter:['aria-busy','aria-label','data-is-streaming','data-message-status','data-testid','class']});
+    checkNow=signal;
     const nextChange=()=>new Promise(resolve=>{wake=resolve;timer=setTimeout(signal,1000);});
     try{
       button.click();
@@ -252,7 +258,7 @@ async function perform(prompt,requestId) {
           // can establish ownership of content in a baseline turn.
           if(existing && turn!==before.at(-1))continue;
           const value=responseText(turn);
-          if(!value || previousTexts.has(value))continue;
+          if(!value || previousTexts.has(value) && !ourPrompt)continue;
           const receipt=hasReceipt(value,requestId);
           if(value.includes('"_asbReceipt"') && !value.includes(requestId))continue;
           if(!existing||receipt)fresh.push({turn,id,value,receipt});
@@ -277,8 +283,9 @@ async function perform(prompt,requestId) {
           throw Error('Prompt remains in the composer. Submission was not confirmed.');
         await nextChange();
       }
-      throw Error(saw?'Assistant response detected; completion unconfirmed.':'Prompt submitted; no matching assistant response detected.');
-    }finally{observer.disconnect();clearTimeout(scheduled);clearTimeout(timer);wake=undefined;}
+      const stage=saw?'Assistant response detected; completion unconfirmed.':'Prompt submitted; no matching assistant response detected.';
+      throw Error(stage+' Visible tab: '+!document.hidden+'. Generation indicator seen: '+sawBusy+'.');
+    }finally{checkNow=undefined;observer.disconnect();clearTimeout(scheduled);clearTimeout(timer);wake=undefined;}
   } finally { active=false; }
 }
 
@@ -289,6 +296,8 @@ chrome.runtime.onMessage.addListener((message,_sender,reply)=>{
   const id=message.requestId;
   if(!id || typeof id!=='string')return;
   if(message.action==='STATUS'){
+    // A message from the editor is also a clock tick when a hidden tab throttles timers.
+    if(job?.id===id)checkNow?.();
     reply(job?.id===id ? job.result||{ok:true,pending:true} : {ok:false,error:'Response delivery interrupted: the AI document or request changed.'});
     return;
   }

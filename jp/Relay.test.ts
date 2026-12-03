@@ -51,3 +51,42 @@ test('valid partial JSON stays pending until this turn finishes; old controls do
     run('RUN',id);await jest.advanceTimersByTimeAsync(6500);expect(run('STATUS',id).pending).toBe(true);
     await jest.advanceTimersByTimeAsync(6000);expect(run('STATUS',id).response).toBe('{"translation":"final"}');
 });
+
+test('a long generation can be retrieved after the previous three-minute deadline',async()=>{
+    const run=provider(),id='long-generation';
+    document.querySelector('form')!.onsubmit=e=>{
+        e.preventDefault();
+        const turn=document.createElement('article');turn.dataset.turn='assistant';
+        turn.dataset.isStreaming='true';turn.textContent='{"partial":';document.body.append(turn);
+        setTimeout(()=>{turn.textContent='{"final":true}';turn.dataset.isStreaming='false';},190_000);
+    };
+    run('RUN',id);
+    await jest.advanceTimersByTimeAsync(182_000);
+    expect(run('STATUS',id).pending).toBe(true);
+    await jest.advanceTimersByTimeAsync(12_000);
+    expect(run('STATUS',id).response).toBe('{"final":true}');
+});
+
+test('lost start acknowledgement and a restarted background worker recover the same page result',async()=>{
+    const {transpile,ModuleKind}=require('typescript');
+    const background=readFileSync(resolve(__dirname,'../../../extension/src/services/json-relay-background.ts'),'utf8');
+    const script=transpile(background,{module:ModuleKind.CommonJS});
+    const tab={id:19,url:'https://chatgpt.com/c/test'};
+    const sendMessage=jest.fn(async(_tab:number,message:{action:string})=>{
+        if(message.action==='RUN')throw Error('channel disconnected after click');
+        return {ok:true,response:'original result'};
+    });
+    function worker(){
+        let listener!:Function;
+        const api={runtime:{onMessage:{addListener:(fn:Function)=>{listener=fn;}}},
+            tabs:{query:async()=>[tab],get:async()=>tab,sendMessage},scripting:{executeScript:async()=>{}}};
+        const exported:any={};
+        new Function('browser','exports',script)(api,exported);
+        exported.initJsonRelay();
+        return (message:object)=>new Promise<any>(resolve=>listener(message,{},resolve));
+    }
+    const ticket=await worker()({action:'ASB_JSON_RELAY_RUN',provider:'chatgpt',prompt:'test',requestId:'request-123'});
+    expect(ticket.response).toBe('original result');
+    expect((await worker()({action:'ASB_RELAY_RESULT',provider:'chatgpt',tabId:19,requestId:'request-123'})).response).toBe('original result');
+    expect(sendMessage.mock.calls.map(([,m])=>m.action)).toEqual(['RUN','STATUS','STATUS']);
+});
