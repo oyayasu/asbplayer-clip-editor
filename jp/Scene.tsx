@@ -4,15 +4,15 @@ import {MediaFragment} from '@project/common';
 import type {Service} from './Panel';
 
 export function useScene(service:Service|undefined,open:boolean,capture:string,file:string,start:number,end:number){
-    const [cap,setCap]=useState({video:false,preferred:false,stremio:false});
+    const [cap,setCap]=useState({video:false,preferred:false,stremio:false,reason:''});
     const [override,choose]=useState<boolean>();
     const [recording,record]=useState<string>(),[clip,store]=useState<{key:string;media:MediaFragment;data:string}>();
     const [error,fail]=useState('');
     const video=cap.video&&(override??cap.preferred), key=JSON.stringify([capture,start,end]);
     useEffect(()=>{
-        let active=true;setCap({video:false,preferred:false,stremio:false});choose(undefined);record(undefined);store(undefined);fail('');
+        let active=true;setCap({video:false,preferred:false,stremio:false,reason:''});choose(undefined);record(undefined);store(undefined);fail('');
         if(open&&service)service({op:'scene-capability'}).then(r=>{
-            if(active)setCap({video:!!r.video,preferred:r.preferred==='video',stremio:!!r.stremio});
+            if(active)setCap({video:!!r.video,preferred:r.preferred==='video',stremio:!!r.stremio,reason:r.reason||''});
         }).catch(e=>{if(active)fail(String(e));});
         return ()=>{active=false;};
     },[service,open,capture]);
@@ -39,7 +39,7 @@ export function useScene(service:Service|undefined,open:boolean,capture:string,f
             <Button variant={video?'contained':'outlined'} disabled={!cap.video} aria-pressed={video} onClick={()=>select(true)}>Video</Button>
         </Stack>
         <Typography variant="caption">Video capture is currently available only on Stremio Web.</Typography>
-        {cap.stremio&&!cap.video&&<Typography variant="caption">This player cannot supply a capturable video stream. Image is available.</Typography>}
+        {cap.stremio&&!cap.video&&<Typography variant="caption">{cap.reason||'This player cannot supply a capturable video stream. Image is available.'}</Typography>}
         {video && <Typography variant="body2" role="status">{((end-start)/1000).toFixed(2)} s · {recording===key?'Recording…':ready?'Video ready':'Select Record clip for this interval.'}</Typography>}
         {video&&!ready&&recording!==key&&<Button onClick={()=>{fail('');record(key);}}>Record clip</Button>}
         {video&&recording===key&&<Button onClick={()=>{record(undefined);choose(false);}}>Cancel capture</Button>}

@@ -228,5 +228,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     expect(video_page.locator('ruby rt').filter(has_text='たべる').first).to_be_visible(timeout=20000)
     assert video_command({'command':'request-subtitles'})['subtitles'][0]['text']=='食べる'
     print('PASS real video playback overlay and unmodified raw cue.')
-    if 'firefox' not in root.name:scene_flow(ctx,evaluate,profile,msg)
+    if 'firefox' not in root.name or os.getenv('JP_LIVE_STREMIO'):scene_flow(ctx,evaluate,profile,msg)
+    if os.getenv('JP_LIVE_STREMIO'):
+        for mode in ('direct','deployed'):
+            scene_flow(ctx,evaluate,profile,msg,site=mode)
     ctx.close()

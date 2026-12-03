@@ -1,14 +1,22 @@
 // Only the controller bound to the actual Stremio video can invoke this recorder.
 type Player = HTMLVideoElement & {captureStream?:()=>MediaStream;mozCaptureStream?:()=>MediaStream};
 const mime='video/webm;codecs=vp8,opus';
-export function videoCapability(media:HTMLMediaElement){
-    if(location.origin!=='https://web.stremio.com')return false;
+export function unavailableReason(media:HTMLMediaElement){
+    if(location.origin!=='https://web.stremio.com')return 'Video capture is currently available only on Stremio Web.';
     const v=media as Player;
-    return v instanceof HTMLVideoElement && v.isConnected && !v.mediaKeys && !!v.videoWidth &&
-        !!(v.captureStream||v.mozCaptureStream) && typeof MediaRecorder!=='undefined' && MediaRecorder.isTypeSupported(mime);
+    if(!(v instanceof HTMLVideoElement)||!v.isConnected||!v.videoWidth)return 'No active Stremio video is available.';
+    if(v.mediaKeys)return 'The player uses protected media. Use Image.';
+    const source=new URL(v.currentSrc||location.href);
+    if(/^https?:$/.test(source.protocol)&&source.origin!==location.origin&&v.crossOrigin===null)
+        return 'This stream plays from another origin without recording access in Stremio. Use Image.';
+    if(!(v.captureStream||v.mozCaptureStream)||typeof MediaRecorder==='undefined'||!MediaRecorder.isTypeSupported(mime))
+        return 'This browser cannot record this player with video and original audio. Use Image.';
+    return '';
 }
+export const videoCapability=(media:HTMLMediaElement)=>!unavailableReason(media);
 export async function recordScene(media:HTMLMediaElement,start:number,end:number,signal:AbortSignal):Promise<string>{
-    if(!videoCapability(media))throw Error('This Stremio player cannot capture video. Use Image.');
+    const reason=unavailableReason(media);
+    if(reason)throw Error(reason);
     if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end-start>120000)throw Error('Select a clip longer than zero and at most two minutes.');
     const v=media as Player, original=v.currentTime, rate=v.playbackRate, paused=v.paused, src=v.currentSrc;
     if(!Array.from({length:v.seekable.length},(_,i)=>[v.seekable.start(i),v.seekable.end(i)]).some(([a,b])=>start/1000>=a&&end/1000<=b+.001))

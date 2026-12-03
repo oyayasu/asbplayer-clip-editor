@@ -4,6 +4,8 @@ import json
 import os
 import re
 import subprocess
+import zlib
+from urllib.parse import quote
 from pathlib import Path
 from playwright.sync_api import expect
 
@@ -44,7 +46,7 @@ def automatic_flow(ctx, page, frame, previews):
     print('PASS automatic background fixture, changed Japanese rejected, whitespace aligned, translation, mode switch and export readiness.',flush=True)
     return captured
 
-def scene_flow(ctx,evaluate,profile,message):
+def scene_flow(ctx,evaluate,profile,message,site="fixture"):
     video=Path(profile)/'stremio-scene.webm'
     video.write_bytes(base64.b64decode((folder/'scene.webm.b64').read_bytes()))
     page=ctx.new_page()
@@ -67,22 +69,46 @@ def scene_flow(ctx,evaluate,profile,message):
             headers['Content-Range']=f'bytes {start}-{end}/{len(content)}'
             route.fulfill(status=206,headers=headers,body=content[start:end+1])
         else:route.fulfill(status=200,headers=headers,body=content)
-    page.route(url+'**',serve)
-    page.goto(url);page.locator('video').evaluate('(v)=>v.play()')
-    packet={**message,'src':url+'scene.webm','message':{**message['message'],'subtitleFileName':'scene.srt'}}
-    sub={**packet['message']['subtitle'],'start':500,'end':1600}
-    packet['message'].update(subtitle=sub,surroundingSubtitles=[sub],audio={**packet['message']['audio'],'start':500,'end':1600})
+    source=url+'scene.webm'
+    if site=='fixture':
+        page.route(url+'**',serve)
+        player_url=url
+    else:
+        if site=='direct':
+            source='https://media.w3.org/2010/05/sintel/trailer.mp4'
+        else:
+            # Genuine deployed app, own public-domain test bytes. Only this movie
+            # is intercepted; scripts, WASM, HTML and player controls are live.
+            page.route(source,serve)
+        stream=json.dumps({'url':source},separators=(',',':')).encode()
+        player_url=url+'#/player/'+quote(base64.b64encode(zlib.compress(stream)).decode(),safe='')
+    page.bring_to_front()
+    page.goto(player_url,wait_until='domcontentloaded')
+    page.wait_for_function('document.querySelector("video")?.videoWidth>0',timeout=40000)
+    page.locator('video').first.evaluate('(v)=>{v.muted=true;return v.play()}')
+    packet={**message,'src':source,'message':{**message['message'],'subtitleFileName':'scene-'+site+'.srt'}}
+    start=900 if site=='deployed' else 500
+    end=start+1100
+    sub={**packet['message']['subtitle'],'start':start,'end':end,'originalStart':start,'originalEnd':end}
+    packet['message'].update(subtitle=sub,surroundingSubtitles=[sub],audio={**packet['message']['audio'],'start':start,'end':end})
     frame=None
     for attempt in range(25):
         if not page.locator('iframe.asbplayer-ui-frame').count():
-            evaluate("""async m=>{const api=globalThis.browser??chrome;
-                const [t]=await api.tabs.query({url:'https://web.stremio.com/*'});
-                try{await api.tabs.sendMessage(t.id,m)}catch{}}""",packet)
+            evaluate("""async ({packet,url})=>{const api=globalThis.browser??chrome;
+                const [t]=await api.tabs.query({url:url.split('#')[0]+'*',active:true});
+                if(t)try{await api.tabs.sendMessage(t.id,packet)}catch{}}""",{'packet':packet,'url':player_url})
         page.wait_for_timeout(400)
         frame=next((f for f in page.frames if f!=page.main_frame and f.get_by_label('Study language').count()),None)
         if frame:break
     assert frame,'Stremio fixture editor did not mount'
     control=frame.get_by_role('button',name='Video',exact=True)
+    if site=='direct':
+        expect(control).to_be_disabled()
+        expect(frame.get_by_text('This stream plays from another origin without recording access in Stremio. Use Image.')).to_be_visible()
+        expect(frame.get_by_role('button',name='Image',exact=True)).to_have_attribute('aria-pressed','true')
+        page.close()
+        print('PASS deployed Stremio: public Sintel direct stream plays, recording restriction explained, Image selected.',flush=True)
+        return
     expect(control).to_be_enabled(timeout=10000)
     control.click()
     recorded=frame.locator('video[controls][src^="data:video/webm"]')
@@ -99,6 +125,7 @@ def scene_flow(ctx,evaluate,profile,message):
     assert {s['codec_name'] for s in result['streams']}=={'opus','vp8'}
     ends=[max(float(p['pts_time']) for p in result['packets'] if p['stream_index']==s['index']) for s in result['streams']]
     assert all(.8<t<1.4 for t in ends) and abs(ends[0]-ends[1])<.2,ends
+    print('PASS',site,'Stremio player selected 1.10 s; VP8 and Opus last timestamps:',ends,flush=True)
     expected=base64.b64encode(captured.read_bytes()).decode()
     if os.getenv('JP_LIVE_ANKI_PROFILE'):
         from live_anki import verify_scene
@@ -115,4 +142,4 @@ def scene_flow(ctx,evaluate,profile,message):
     frame.get_by_role('button',name='Image',exact=True).click()
     expect(recorded).to_have_count(0)
     page.close()
-    print('PASS synthetic Stremio binding recorded selected 1.10 s interval, VP8 / Opus endpoints',ends,flush=True)
+
