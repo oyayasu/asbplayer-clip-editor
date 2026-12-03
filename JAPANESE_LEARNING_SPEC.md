@@ -176,3 +176,13 @@ The v1 paths described in section 6 identify the baseline for this handoff. Both
 ## 12. Subsequent user-approved revision (2026-12-02)
 
 The complete next-build handoff is [NEXT_BUILD_SPEC.md](NEXT_BUILD_SPEC.md). Read it before implementation. It supersedes the earlier editor layout and setup details where explicitly revised, documents the real subtitle identity/import failure, records the user's choice of native themed editable visual cards and automatic Anki setup, and scopes the new Image/Video selector to Stremio Web video capture. The pedagogical refinements build upon, rather than replace, the original sentence-first method. The current release remains unchanged until the next implementation is tested and publication is separately requested.
+
+## Implemented decisions for the December 3 build
+
+The Japanese editor uses the extension theme, individual optional focus entries and the shared sentence field. Manual and Automatic import into the same editable draft. Changing the study sentence, ordered focus or explanation language invalidates the prior capture. Switching mode or provider preserves a valid draft and prevents late responses from replacing it. Reading display preferences live in Settings. The editor retains manual sentence-reading correction.
+
+The ja-2 contract retains exact capture text. The importer can realign ASCII spaces, tabs, CR/LF and ideographic spaces adjoining Japanese characters when chunks and ruby can be projected onto the captured text. Every other character, the definition language and the ordered focus must match. New notes render the essential answer immediately and use separate localized disclosures for structure and depth. The renderer places those disclosures in the existing v2 fields, preserving the installed templates, note IDs and scheduling. Production remains optional.
+
+Blank English configurations resolve to the managed English model. Explicit English model and field selections take precedence. Japanese Export checks its own model, creates missing child decks and confirms the destination of each generated card. The scene selector shares its Stremio preference between both study languages. A remembered Video selection allows recording the current interval explicitly. Recording is restricted to eligible Stremio Web players. General image capture and local-file media retain their existing paths.
+
+[Builds, test evidence, screenshots and limitations](JAPANESE_LEARNING_VALIDATION.md)

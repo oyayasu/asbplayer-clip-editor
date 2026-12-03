@@ -1,5 +1,7 @@
 # Next build — Japanese visual editor, reliable export, model setup and Stremio video
 
+Implementation status, December 3, 2026. Both browser builds passed. The final test record includes installation ZIPs, previews, deployed Stremio observations and desktop Anki readback. [Implementation and validation](JAPANESE_LEARNING_VALIDATION.md)
+
 Date: 2026-12-02. This is the continuation handoff for the user-approved next revision of the ASBPlayer fork. Read this entire document together with AGENTS.md, JAPANESE_LEARNING_SPEC.md and JAPANESE_LEARNING_VALIDATION.md before editing. The original learning specification remains authoritative except for the explicit revisions below. The user asked to pass the conversation to Codex with equivalent context, not to implement code in the chat. Implement from the existing tested branches, not from scratch.
 
 ## 1. Baseline and problem observed in actual use
