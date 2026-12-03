@@ -117,9 +117,18 @@ export default function ClipSelectionPanel({ renderSubtitle, interval, boundary,
         </Box>
     );
 
+    const actions = (
+        <Box>
+            <Tooltip title={labels.reset}><IconButton size="small" onClick={onReset}><RestoreIcon/></IconButton></Tooltip>
+            <Tooltip title={labels.zoomIn}><IconButton size="small" onClick={onZoomIn}><ZoomInIcon/></IconButton></Tooltip>
+            <Tooltip title={labels.zoomOut}><IconButton size="small" onClick={onZoomOut}><ZoomOutIcon/></IconButton></Tooltip>
+            <Tooltip title={labels.apply}><span><IconButton size="small" color="primary" disabled={applyDisabled} onClick={onApplyToText}><DoneIcon/></IconButton></span></Tooltip>
+        </Box>
+    );
+
     return (
-        <Box sx={{ mx: 2, mb: 1, px: 2.5, py: 2, bgcolor: 'action.hover', border: '1px solid', borderColor: 'divider', borderRadius: 2.5, maxHeight: renderSubtitle ? undefined : '46vh', overflowY: renderSubtitle ? undefined : 'auto', flexShrink: 0 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+        <Box sx={{ mx: renderSubtitle ? 0 : 2, mb: 1, px: renderSubtitle ? 1.25 : 2.5, py: renderSubtitle ? .75 : 2, bgcolor: 'action.hover', border: '1px solid', borderColor: 'divider', borderRadius: 2.5, maxHeight: renderSubtitle ? undefined : '46vh', overflowY: renderSubtitle ? undefined : 'auto', flexShrink: 0 }}>
+            {!renderSubtitle && <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <ContentCutIcon fontSize="small" color="primary"/>
                     <Box>
@@ -127,15 +136,13 @@ export default function ClipSelectionPanel({ renderSubtitle, interval, boundary,
                         <Typography variant="caption" color="text.secondary">{labels.description}</Typography>
                     </Box>
                 </Box>
-                <Box>
-                    <Tooltip title={labels.reset}><IconButton size="small" onClick={onReset}><RestoreIcon/></IconButton></Tooltip>
-                    <Tooltip title={labels.zoomIn}><IconButton size="small" onClick={onZoomIn}><ZoomInIcon/></IconButton></Tooltip>
-                    <Tooltip title={labels.zoomOut}><IconButton size="small" onClick={onZoomOut}><ZoomOutIcon/></IconButton></Tooltip>
-                    <Tooltip title={labels.apply}><span><IconButton size="small" color="primary" disabled={applyDisabled} onClick={onApplyToText}><DoneIcon/></IconButton></span></Tooltip>
-                </Box>
-            </Box>
+                {actions}
+            </Box>}
             <Box component={renderSubtitle?'details':'div'}>
-                {renderSubtitle && <summary>{format(interval[0])} — {format(interval[1])} · {labels.near}</summary>}
+                {renderSubtitle && <>
+                    <summary>{labels.title} · {format(interval[0])} — {format(interval[1])} · {labels.near}</summary>
+                    {actions}
+                </>}
             <Box sx={{ px: 2, pt: 3.5, pb: 1.5 }}>
                 <Slider value={interval} min={boundary[0]} max={boundary[1]} step={1} marks={ticks}
                     disableSwap valueLabelDisplay="auto" valueLabelFormat={format}

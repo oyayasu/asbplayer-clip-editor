@@ -1,5 +1,6 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Box,Button,Checkbox,FormControlLabel,IconButton,Stack,TextField,Typography} from '@mui/material';
+import {useTheme} from '@mui/material/styles';
 import {contextualTerm,corrected,notation,parseNotation,renderReading,type Token,type Preferences} from './Readings';
 import {blank,contract,exercise,type Identity,type Study} from './Contract';
 import {importStudy,focusTerms,parseStudy,prompt} from './Study';
@@ -198,7 +199,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
             <Button onClick={()=>void apply(raw)}>Apply JSON</Button>
             {editingRaw&&<Button onClick={()=>{++revision.current;setEditingRaw(false);setError('');setRaw('');}}>Discard JSON edits</Button>}
         </details>
-        <TextField size="small" label="Translation" value={draft.translation} onChange={e=>edit('translation',e.target.value)}/>
+        <TextField size="small" multiline label="Translation" value={draft.translation} onChange={e=>edit('translation',e.target.value)}/>
         <Box component="details" onToggle={e=>setEditComprehension(e.currentTarget.open)} sx={{border:1,borderColor:'divider',borderRadius:1,p:1.5}}><summary>Comprehension · Edit</summary>
             {editComprehension&&<>{(['register','whenToUse','chunks'] as const).map(editor)}
             <details><summary>Learn the structure</summary>{editor('patterns')}{editor('examples')}</details>
@@ -218,6 +219,8 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
 }
 
 function CardPreview({fields,template,image,audioClip,fileBacked,source}:MediaProps & {fields:Record<string,string>;template:string}){
+    const dark=useTheme().palette.mode==='dark';
+    const resizeObserver=useRef<ResizeObserver|null>(null);
     const [loadFileMedia,setLoadFileMedia]=useState(false);
     const [media,setMedia]=useState({Audio:'',Image:''});
     const [error,setError]=useState('');
@@ -239,13 +242,28 @@ function CardPreview({fields,template,image,audioClip,fileBacked,source}:MediaPr
         void load().catch(e=>{if(current)setError('Media preview: '+String(e.message||e));});
         return ()=>{current=false;};
     },[audioClip,image,fileBacked,loadFileMedia]);
+    useEffect(()=>()=>resizeObserver.current?.disconnect(),[]);
+
+    function fitPreview(event:React.SyntheticEvent<HTMLIFrameElement>){
+        resizeObserver.current?.disconnect();
+        const frame=event.currentTarget;
+        const body=frame.contentDocument?.body;
+        if(!body || typeof ResizeObserver==='undefined')return;
+        const resize=()=>{frame.style.height=Math.ceil(body.getBoundingClientRect().height)+'px';};
+        resizeObserver.current=new ResizeObserver(resize);
+        resizeObserver.current.observe(body);
+        resize();
+    }
+
     return <>
         {fileBacked && (image||audioClip) && !loadFileMedia &&
             <Button onClick={()=>setLoadFileMedia(true)}>Load selected scene media in preview</Button>}
         {error && <small role="alert">{error}</small>}
-        <iframe title="Japanese card preview" sandbox="allow-same-origin" style={{width:'100%',height:'17rem',border:0}}
+        <iframe title="Japanese card preview" sandbox="allow-same-origin" onLoad={fitPreview} height="272" style={{display:'block',width:'100%',border:0}}
             srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src data:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width"><style>`+japaneseModel.css+
-            'audio{max-width:100%}.card{--jp-preview-accent:#ad1457}.card > #answer + .translation ~ .jp-section,.card > #answer + .translation ~ details > summary{color:var(--jp-preview-accent)}@media(prefers-color-scheme:dark){.card{background:#222;color:#eee;--jp-preview-accent:#f48fb1;--q:#d1aff3;--e:#93cdf4;--p:#edc272;--a:#9ed7a3;--end:#f3a9c8}}</style><body class="card">'+
+            'audio{max-width:100%}.image img,.image video{max-height:12rem}.card{--jp-preview-accent:#ad1457}.card.dark{--jp-preview-accent:#f48fb1}.card > #answer + .translation ~ .jp-section,.card > #answer + .translation ~ details > summary{color:var(--jp-preview-accent)}'+
+            (dark?'html{color-scheme:dark;background:#222}':'html{color-scheme:light}')+
+            '</style><body class="card jp-preview'+(dark?' dark':'')+'">'+
             preview(template,{...fields,...media,Source:escapeHtml(source||'')})}/>
     </>;
 }

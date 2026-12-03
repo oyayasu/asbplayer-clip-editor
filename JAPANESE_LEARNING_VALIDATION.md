@@ -1,5 +1,20 @@
 # Japanese learning build validation
 
+## Chromium update validation
+
+[Run 316](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47158437888) passed for [`0bb7d69`](https://github.com/oyayasu/asbplayer-clip-editor/commit/0bb7d699c465b34d9f34f7541696ba14724f00da). The following visual checkpoint is awaiting its own installed validation.
+
+| Area | Result |
+| --- | --- |
+| Build | 111/111 targeted tests, TypeScript, WXT, 55 manifest resource references, HTML script paths and 12 offline dictionary files. English manual JSON, relay and Anki bridge checks passed. |
+| Installed Chromium and Brave | Real clipboard Copy/Paste, truncated and malformed Japanese rejection, explicit comprehension-only recovery, decorated JSON, controlled background ChatGPT and Gemini with a paused turn, stale capture protection, persistent language and offline sentence, focus, reference, sidebar, overlay and card readings. |
+| Desktop Anki | Disposable desktop Anki 26.09.4 with AnkiConnect exported Japanese → English → Japanese, verified independent schedules, duplicate-safe retries, optional Production, preserved source text including the ideographic space and matched media bytes. The Qt reviewer played the scene and decoded its audio. Custom/legacy English mapping preservation was checked in the settings suite. |
+| Stremio Web | The actual deployed app played a controlled same-origin clip and exported it through Anki. The public cross-origin Sintel stream played and the extension selected Image with the recording restriction explained. The fixture passed cancellation, retry and playback restoration in both browsers. |
+
+On the 1.10 s selected speech fixture in Brave, the previous recorder yielded 260,070 bytes, 1080×720 VP8 at 30.1 fps and 1,615.6 kb/s, and mono 48 kHz Opus at 127.0 kb/s. The new recorder yielded 94,123 bytes (63.8% smaller), 540×360 VP8 at 28.5 fps and 382.0 kb/s, and mono 48 kHz Opus at 254.3 kb/s. The first picture packet was at 30 ms and the last picture/audio timestamps were 1.189/1.087 s. Aligned synthesized speech waveform correlation rounded to 1.000. The real app's 96×64 test clip stayed at its original resolution. The controlled material does not cover the user's authenticated provider accounts, real dialogue from their Stremio add-ons, subjective intelligibility across sources or native AnkiDroid.
+
+[Installer](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47158437888/artifacts/15753760056) · SHA-256 `500267f6f912c2dec55eac7e7a6969bd4af5fe1cc6bb16e7a78498b713f88415` · [Compiled screenshots and reference/recorded audio](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47158437888/artifacts/15751528969)
+
 ## Download and install the December 3 development build
 
 | Browser | Tested commit | Installation ZIP | SHA-256 |

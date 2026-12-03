@@ -134,6 +134,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     frame.get_by_role('button',name='Copy prompt').click()
     expect(frame.get_by_text('Prompt copied.',exact=True)).to_be_visible(timeout=5000)
     page.wait_for_function("async()=> (await navigator.clipboard.readText()).includes('Quoted DATA:')")
+    if os.getenv('JP_PREVIEWS'):
+        page.screenshot(path=folder/'editor-manual.png')
     paste=frame.get_by_role('button',name='Paste JSON',exact=True)
     def clipboard_import(value):
         page.evaluate('s=>navigator.clipboard.writeText(s)',value)
@@ -167,6 +169,17 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
         card.locator('summary').filter(has_text=title).press('Enter')
     card.locator('summary').filter(has_text='Demonstrativos').press('Enter')
     expect(card.get_by_text('あんなこと',exact=True)).to_be_visible()
+    frame.wait_for_function("""() => {
+        const preview=document.querySelector('iframe[title="Japanese card preview"]');
+        const root=preview?.contentDocument?.documentElement;
+        return root && root.scrollHeight <= preview.clientHeight + 1;
+    }""")
+    editor_background=frame.get_by_role('dialog').evaluate('node=>getComputedStyle(node).backgroundColor')
+    if editor_background=='rgb(48, 48, 48)':
+        expect(card.locator('body')).to_have_css('background-color','rgb(34, 34, 34)')
+    if os.getenv('JP_PREVIEWS'):
+        card.locator('.translation').evaluate("node=>node.scrollIntoView({block:'start'})")
+        page.screenshot(path=folder/'editor-card.png')
     frame.get_by_label('Card preview').select_option('1')
     frame.get_by_role('button',name='Show front').click()
     expect(card.locator('.cue')).to_have_text(data['production']['cue'])
