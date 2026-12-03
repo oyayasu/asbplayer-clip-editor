@@ -86,3 +86,26 @@ def verify_aligned(frame,captured):
     assert 'incômodo' in note['fields']['Translation']['value']
     assert sorted(c['deckName'] for c in anki('cardsInfo',cards=note['cards']))==['Japanese::Comprehension','Japanese::Production']
     print('PASS aligned Automatic response exported to actual Anki with original full-width space.',flush=True)
+
+def verify_scene(frame,expected_video):
+    client=build_opener(ProxyHandler({}))
+    def anki(action,**params):
+        with client.open('http://127.0.0.1:8765',json.dumps(dict(action=action,version=6,params=params)).encode()) as response:
+            result=json.load(response)
+        assert not result['error'],result
+        return result['result']
+    query='note:"asbplayer Japanese Study v2"'
+    prior=anki('findNotes',query=query)
+    button=frame.get_by_role('button',name='Export',exact=True)
+    button.click()
+    expect(button).to_be_hidden(timeout=20000)
+    [new_id]=set(anki('findNotes',query=query))-set(prior)
+    [note]=anki('notesInfo',notes=[new_id])
+    html=note['fields']['Image']['value']
+    assert '<video controls' in html and 'autoplay' not in html and 'muted' not in html,html
+    filename=re.search(r'src="([^"]+)"',html).group(1)
+    assert anki('retrieveMediaFile',filename=filename)==expected_video
+    assert '[sound:' in note['fields']['Audio']['value']
+    comprehension,production=sorted(anki('cardsInfo',cards=note['cards']),key=lambda c:c['ord'])
+    assert filename in comprehension['question'] and filename not in production['question']
+    assert filename in production['answer']
