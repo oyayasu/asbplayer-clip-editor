@@ -8,6 +8,7 @@ import zlib
 from urllib.parse import quote
 from pathlib import Path
 from playwright.sync_api import expect
+from scene_metrics import measure, previous_recorder, speech_correlation
 
 folder=Path(__file__).parent
 
@@ -86,7 +87,10 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture"):
     if site=='fixture':
         # Scaled, moving reference input exercises real downsampling in both installed browsers.
         larger=Path(profile)/'stremio-720p.webm'
-        subprocess.run(['ffmpeg','-y','-loglevel','error','-i',str(video),'-vf','scale=1080:720,fps=30','-c:v','libvpx','-deadline','realtime','-threads','2','-c:a','copy',str(larger)],check=True)
+        subprocess.run(['ffmpeg','-y','-loglevel','error','-i',str(video),
+            '-f','lavfi','-i','flite=text=Please open the window and listen to the sound of the rain.',
+            '-map','0:v','-map','1:a','-vf','scale=1080:720,fps=30','-c:v','libvpx','-deadline','realtime',
+            '-threads','2','-c:a','libopus','-ar','48000','-shortest',str(larger)],check=True)
         video=larger
     page=ctx.new_page()
     url='https://web.stremio.com/'
@@ -149,6 +153,15 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture"):
         print('PASS deployed Stremio: public Sintel direct stream plays, recording restriction explained, Image selected.',flush=True)
         return
     expect(control).to_be_enabled(timeout=10000)
+    player=page.locator('video').first
+    if site=='fixture':
+        # Freeze a known playback state so cancelling or finishing must restore all of it.
+        player.evaluate("async v=>{v.pause();v.playbackRate=1.25;v.muted=false;v.currentTime=.25;"
+                        "if(v.seeking)await new Promise(r=>v.addEventListener('seeked',r,{once:true}));}")
+        control.click()
+        frame.get_by_role('button',name='Cancel capture').click()
+        expect(frame.get_by_role('button',name='Image',exact=True)).to_have_attribute('aria-pressed','true')
+        page.wait_for_function("(()=>{const v=document.querySelector('video');return v.paused && v.playbackRate===1.25 && Math.abs(v.currentTime-.25)<.05})()")
     control.click()
     recorded=frame.locator('video[controls][src^="data:video/webm"]')
     try:
@@ -160,16 +173,28 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture"):
         raise
     captured=Path(profile)/'recorded.webm'
     captured.write_bytes(base64.b64decode(recorded.first.get_attribute('src').split(',',1)[1]))
-    result=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries','stream=index,codec_name,width,height,avg_frame_rate,channels,sample_rate:packet=stream_index,pts_time','-of','json',str(captured)]))
-    assert {s['codec_name'] for s in result['streams']}=={'opus','vp8'}
-    video_stream=next(s for s in result['streams'] if s['codec_name']=='vp8')
-    assert video_stream['height']<=360
+    stats=measure(captured)
+    audio,picture=stats['opus'],stats['vp8']
+    assert picture['height']<=360 and 0<picture['fps']<=32,stats
+    assert all(.8<s['last']<1.4 for s in (picture,audio)) and abs(picture['last']-audio['last'])<.2,stats
+    print('Measured',site,'compressed clip:',json.dumps(stats),flush=True)
     if site=='fixture':
-        assert (video_stream['width'],video_stream['height'])==(540,360),video_stream
-    print('Measured compressed clip',result['streams'],captured.stat().st_size,'bytes',flush=True)
-    ends=[max(float(p['pts_time']) for p in result['packets'] if p['stream_index']==s['index']) for s in result['streams']]
-    assert all(.8<t<1.4 for t in ends) and abs(ends[0]-ends[1])<.2,ends
-    print('PASS',site,'Stremio player selected 1.10 s; VP8 and Opus last timestamps:',ends,flush=True)
+        assert (picture['width'],picture['height'])==(540,360)
+        page.wait_for_function("(()=>{const v=document.querySelector('video');return v.paused && v.playbackRate===1.25 && Math.abs(v.currentTime-.25)<.05})()")
+        quality=speech_correlation(video,captured,start/1000)
+        assert quality>.45,('speech waveform correlation',quality)
+        if os.getenv('JP_COMPARE_RECORDER'):
+            old_data=player.evaluate('(v)=>{'+previous_recorder()+
+                ';return recordScene(v,'+str(start)+','+str(end)+',new AbortController().signal);}')
+            old=Path(profile)/'previous.webm'
+            old.write_bytes(base64.b64decode(old_data))
+            legacy=measure(old)
+            assert legacy['vp8']['height']==720
+            print('Matched previous recorder:',json.dumps(legacy),'size change %',
+                  round(100*(stats['bytes']/legacy['bytes']-1),1),flush=True)
+        print('PASS cancellation, playback state restoration, retry and aligned synthesized speech correlation',quality,flush=True)
+        if os.getenv('JP_PREVIEWS'):
+            (Path(os.environ['JP_PREVIEWS'])/'measured-speech.webm').write_bytes(captured.read_bytes())
     expected=base64.b64encode(captured.read_bytes()).decode()
     if os.getenv('JP_LIVE_ANKI_PROFILE'):
         from live_anki import verify_scene

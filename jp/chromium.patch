@@ -1,20 +1,46 @@
 --- a/common/components/AnkiDialog.tsx
 +++ b/common/components/AnkiDialog.tsx
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,5 @@
++import {ThemeProvider,createTheme,useTheme} from '@mui/material/styles';
 +import {Annotated} from './japanese/Offline';
  import {useScene} from './japanese/Scene';
  import {Choice} from './japanese/Controls';
  import { asbInfo } from '@project/common/util/log';
-@@ -304,6 +305,8 @@
+@@ -304,6 +306,17 @@
          }).catch(error => setJpError(String(error.message || error)));
      };
      const japanese=!!japaneseService && jpPrefs.study==='Japanese';
++    const parentTheme=useTheme();
++    const editorTheme=useMemo(()=>{
++        if(!japanese)return parentTheme;
++        const dark=parentTheme.palette.mode==='dark';
++        return createTheme(parentTheme,{palette:{
++            primary:{main:dark?'#f48fb1':'#9c2857',contrastText:dark?'#222':'#fff'},
++            background:{paper:dark?'#303030':parentTheme.palette.background.paper}
++        }});
++    },[japanese,parentTheme]);
 +    const [sentenceHost,setSentenceHost]=useState<HTMLDivElement|null>(null);
 +    const [editingSentence,setEditingSentence]=useState(false);
      const jpCapture=captureId(JSON.stringify([card.subtitleFileName,sourceUrl(card.url),card.subtitle.originalStart,
          card.subtitle.originalEnd,card.subtitle.text]));
      const scene=useScene(card.file?undefined:japaneseService,open,jpCapture,card.subtitleFileName??'scene.srt',
-@@ -938,7 +941,12 @@
+@@ -870,13 +883,13 @@
+
+     return (
+         <>
+-            <Dialog
++            <ThemeProvider theme={editorTheme}><Dialog
+                 open={open}
+                 disableRestoreFocus
+                 disableEnforceFocus
+                 fullWidth
+                 maxWidth="lg"
+-                PaperProps={{ sx: { width: 'min(1100px, calc(100vw - 32px))', maxWidth: '1100px', maxHeight: '92vh', borderRadius: 3 } }}
++                PaperProps={{ sx: { width: 'min(1100px, calc(100vw - 32px))', maxWidth: '1100px', maxHeight: '92vh', borderRadius: 3, ...(japanese && {backgroundImage:'none','& form':{gap:1}}) } }}
+                 onClose={onCancel}
+             >
+                 <Toolbar>
+@@ -938,7 +951,12 @@
                              return (
                                  <React.Fragment key={key}>
                                      {!model.custom && model.key === 'sentence' && (japanese || model.field.display) && (
@@ -28,7 +54,47 @@
                                              <SentenceField
                                                  text={text}
                                                  label={t('ankiDialog.sentence')}
-@@ -1106,7 +1114,7 @@
+@@ -979,10 +997,10 @@
+                                             onEntriesChange={(updater)=>setCustomFieldValues(current=>({...current,...updateVocabulary(current.VocabularyData,word,updater)}))}
+                                         />
+                                     )}
+-                                    {!model.custom && model.key === 'definition' && model.field.display && settings.noteType !== cleanModelName && (
++                                    {!japanese && !model.custom && model.key === 'definition' && model.field.display && settings.noteType !== cleanModelName && (
+                                         <DefinitionField text={definition} onTextChange={setDefinition} />
+                                     )}
+-                                    {!model.custom && model.key === 'word' && model.field.display && settings.noteType !== multiNoteTypeName && settings.noteType !== cleanModelName && (
++                                    {!japanese && !model.custom && model.key === 'word' && model.field.display && settings.noteType !== multiNoteTypeName && settings.noteType !== cleanModelName && (
+                                         <WordField
+                                             anki={anki}
+                                             disabled={disabled}
+@@ -994,7 +1012,7 @@
+                                             onConfirmTutorial={() => setTutorialStep(TutorialStep.configure)}
+                                         />
+                                     )}
+-                                    {image && !model.custom && model.key === 'image' && model.field.display && (settings.noteType !== cleanModelName || showMediaDetails) && (
++                                    {image && !model.custom && model.key === 'image' && model.field.display && ((!japanese && settings.noteType !== cleanModelName) || showMediaDetails) && (
+                                         <ImageField
+                                             onViewImage={handleViewImage}
+                                             image={image}
+@@ -1013,7 +1031,7 @@
+                                             onPlayAudio={handlePlayAudio}
+                                         />
+                                     )}
+-                                    {!model.custom && model.key === 'source' && model.field.display && (settings.noteType !== cleanModelName || showMediaDetails) && (
++                                    {!model.custom && model.key === 'source' && model.field.display && ((!japanese && settings.noteType !== cleanModelName) || showMediaDetails) && (
+                                         <TextField
+                                             variant="filled"
+                                             color="primary"
+@@ -1023,7 +1041,7 @@
+                                             onChange={(e) => setSource(e.target.value)}
+                                         />
+                                     )}
+-                                    {!model.custom && model.key === 'url' && model.field.display && card.url && (settings.noteType !== cleanModelName || showMediaDetails) && (
++                                    {!model.custom && model.key === 'url' && model.field.display && card.url && ((!japanese && settings.noteType !== cleanModelName) || showMediaDetails) && (
+                                         <TextField
+                                             variant="filled"
+                                             color="primary"
+@@ -1106,7 +1124,7 @@
                              </Alert>
                          )}
                          {settings.noteType === cleanModelName && timestampInterval && timestampBoundaryInterval && timestampMarks && (
@@ -37,16 +103,38 @@
                                  interval={timestampInterval}
                                  boundary={timestampBoundaryInterval}
                                  subtitles={card.surroundingSubtitles}
-@@ -1139,7 +1147,7 @@
-                         />
- 
+@@ -1121,14 +1139,14 @@
+                             />
+                         )}
+
+-                        {settings.noteType === cleanModelName && (
++                        {(japanese || settings.noteType === cleanModelName) && (
+                             <Button variant="text" type="button" size="small"
+                                 onClick={()=>setShowMediaDetails(v=>!v)} sx={{justifySelf:'start',textTransform:'none'}}>
+-                                {showMediaDetails ? 'Hide image & source details' : 'Show image & source details'}
++                                {japanese ? (showMediaDetails?'Hide tags and source details':'Tags and source details') : (showMediaDetails ? 'Hide image & source details' : 'Show image & source details')}
+                             </Button>
+                         )}
+                         {japaneseService&&!card.file&&scene.controls}
+-                        <ListField
++                        {(!japanese || showMediaDetails) && <ListField
+                             variant="filled"
+                             label="Tags"
+                             helperText={t('ankiDialog.tagList')}
+@@ -1136,10 +1154,10 @@
+                             color="primary"
+                             items={tags}
+                             onItemsChange={setTags}
+-                        />
++                        />}
+
                      </form>
 -                    {japanese && japaneseService ? <JapanesePanel key={JSON.stringify([jpCapture,open])} sentence={text} initialTerm={word}
 +                    {japanese && japaneseService ? <JapanesePanel captureKey={jpCapture} sentenceHost={sentenceHost} key={JSON.stringify([jpCapture,open])} sentence={text} initialTerm={word}
                          audioClip={audioClip} image={selectedImage} fileBacked={!!card.file} source={source} prefs={jpPrefs} save={saveJpPrefs} service={japaneseService} relay={jsonRelayRequest} onFields={setJpFields}/> : <AiDefinitionPanel
                          sharedLanguage={jpPrefs.definition}
                          onLanguageChange={japaneseService ? definition=>saveJpPrefs({...jpPrefs,definition}) : undefined}
-@@ -1188,7 +1196,7 @@
+@@ -1188,7 +1206,7 @@
                      )}
                  </DialogContent>
                  {settings.noteType !== cleanModelName && timestampInterval && timestampBoundaryInterval && timestampMarks && (
@@ -55,6 +143,23 @@
                          interval={timestampInterval}
                          boundary={timestampBoundaryInterval}
                          subtitles={card.surroundingSubtitles}
+@@ -1241,6 +1259,7 @@
+                     </AnkiDialogButton>
+                     </>}
+                     <AnkiDialogButton
++                        variant={japanese?'contained':'text'}
+                         ref={exportButtonRef}
+                         disabled={disabled || fluencyExportBlocked}
+                         focusVisible={focusedAction === 'default'}
+@@ -1250,7 +1269,7 @@
+                         {t('ankiDialog.export')}
+                     </AnkiDialogButton>
+                 </DialogActions>
+-            </Dialog>
++            </Dialog></ThemeProvider>
+             <ImageDialog
+                 open={open && imageDialogOpen}
+                 image={image}
 --- a/common/app/components/SubtitlePlayer.tsx
 +++ b/common/app/components/SubtitlePlayer.tsx
 @@ -1,3 +1,4 @@

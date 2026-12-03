@@ -1,4 +1,4 @@
-import { hiragana, preferences, type Token } from '@project/common/components/japanese/Readings';
+import { hiragana, parseNotation, preferences, type Token } from '@project/common/components/japanese/Readings';
 import {relaySent} from '../json-relay-background';
 import kuromoji from './kuromoji.js';
 
@@ -17,6 +17,16 @@ export function initJapanese() {
         if(msg?.action!=='ASB_JAPANESE')return false;
         (async()=>{
             if(msg.op==='relay-status')return {sent:relaySent(msg.requestId)};
+            if(msg.op==='get-correction'||msg.op==='set-correction'){
+                if(typeof msg.capture!=='string'||typeof msg.sentence!=='string')throw Error('Missing capture identity.');
+                const key='jp-reading:'+JSON.stringify([msg.capture,msg.sentence]);
+                if(msg.op==='get-correction')return {reading:(await browser.storage.local.get(key))[key]||''};
+                if(typeof msg.reading!=='string')throw Error('Expected a reading.');
+                parseNotation(msg.sentence,msg.reading);
+                if(msg.reading)await browser.storage.local.set({[key]:msg.reading});
+                else await browser.storage.local.remove(key);
+                return {};
+            }
             if(msg.op==='prefs') return {prefs:preferences((await browser.storage.local.get('japaneseStudy')).japaneseStudy as any)};
             if(msg.op==='save') {
                 const prefs=preferences(msg.prefs);

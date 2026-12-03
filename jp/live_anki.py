@@ -65,6 +65,31 @@ def verify_export(frame, open_editor, message, data, profile):
     [single]=[n for n in notes if n['noteId']!=note['noteId']]
     [only]=anki('cardsInfo',cards=single['cards'])
     assert (only['ord'],only['deckName'])==(0,'Japanese::Comprehension')
+    # Use the same installed extension and profile. Keep original card IDs and schedules for readback.
+    original=dict(message['message'])
+    try:
+        line='The plane will take off soon.'
+        message['message'].update(text=line,word='take off',subtitleFileName='english-confirm.srt',
+            subtitle={**original['subtitle'],'text':line},surroundingSubtitles=[{**original['subtitle'],'text':line}])
+        english=open_editor()
+        english.get_by_label('Study language').select_option('English')
+        english.get_by_role('button',name='Manual',exact=True).click()
+        meaning='Sair do solo e começar a voar.'
+        entry={'term':'take off','meanings':[{'definition':meaning,'partOfSpeech':'phrasal verb','ipa':'/teɪk ɔf/'}]}
+        english.get_by_label('Paste AI JSON').fill(json.dumps({'version':2,'sentence':line,'entries':[entry]}))
+        english.get_by_role('button',name='Import JSON',exact=True).click()
+        button=english.get_by_role('button',name='Export',exact=True)
+        button.click()
+        expect(button).to_be_hidden(timeout=15000)
+        [english_id]=anki('findNotes',query='note:"asbplayer Fluency Clean Unlimited v2"')
+        [english_note]=anki('notesInfo',notes=[english_id])
+        assert any(meaning in field['value'] for field in english_note['fields'].values())
+        assert {card['deckName'] for card in anki('cardsInfo',cards=english_note['cards'])}=={'English - Real Audio'}
+        assert [(c['cardId'],c['reps'],c['due']) for c in anki('cardsInfo',cards=[c['cardId'] for c in reviewed])]==[
+            (c['cardId'],c['reps'],c['due']) for c in reviewed]
+    finally:
+        message['message'].update(original)
+    print('PASS consecutive Japanese and English desktop exports, definition readback and existing review state.',flush=True)
     print('PASS live AnkiConnect: distinct decks, independent review counts, exact media bytes, same IDs on retry and comprehension alone.',flush=True)
 
 def verify_aligned(frame,captured):

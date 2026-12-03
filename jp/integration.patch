@@ -137,7 +137,7 @@ index c1ca2726..ded93a6a 100644
 +  onLanguageChange?: (language:CardExplanationLanguage)=>void;
    sentence: string;
    entries: VocabularyEntry[];
-   request?: (input: { provider: string; prompt: string; requestId?: string }) => Promise<{ ok: boolean; response?: string; error?: string }>;
+   request?: (input: { provider: string; prompt: string }) => Promise<{ ok: boolean; response?: string; error?: string }>;
 @@ -21,7 +23,7 @@ interface Props {
  }
  const normalize = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();

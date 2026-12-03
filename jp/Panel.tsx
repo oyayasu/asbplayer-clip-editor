@@ -22,14 +22,22 @@ function persist(k:string,v:string){try{localStorage.setItem(k,v);}catch{/* priv
 export default function Panel(props:Props){
     const {sentence,initialTerm,prefs,save}=props;
     // Store a correction only for the same scene and verbatim sentence.
-    const readingKey=JSON.stringify(['asb-japanese-reading',props.captureKey,sentence]);
+    const readingKey=JSON.stringify([props.captureKey,sentence]);
     const [edited,setEdited]=useState<{key:string;value:string}>();
-    const manual=edited?.key===readingKey?edited.value:(props.captureKey?saved(readingKey,''):'');
+    const [stored,setStored]=useState<{key:string;value:string}>();
+    useEffect(()=>{
+        let live=true;
+        if(props.captureKey)void props.service({op:'get-correction',capture:props.captureKey,sentence}).then(result=>{
+            if(live)setStored({key:readingKey,value:result?.reading||''});
+        }).catch(()=>{});
+        return ()=>{live=false;};
+    },[props.captureKey,props.service,sentence,readingKey]);
+    const manual=edited?.key===readingKey?edited.value:stored?.key===readingKey?stored.value:'';
     function correctReading(value:string){
         setEdited({key:readingKey,value});
         try{
             parseNotation(sentence,value);
-            if(props.captureKey)persist(readingKey,value);
+            if(props.captureKey)void props.service({op:'set-correction',capture:props.captureKey,sentence,reading:value}).catch(()=>setNotice('Could not save this reading for the next capture.'));
         }catch{/* Keep incomplete edits visible without overwriting the saved correction. */}
     }
     const [focus,setFocus]=useState([initialTerm]);
