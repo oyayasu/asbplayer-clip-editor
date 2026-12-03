@@ -85,6 +85,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,manual,
     const [local,setLocal]=useState<Token[][]>([]);
     const [production,include]=useState(false),[phase,setPhase]=useState(''),[error,setError]=useState('');
     const [raw,setRaw]=useState(''),[showPrompt,show]=useState(false),[dirty,setDirty]=useState(false),[editingRaw,setEditingRaw]=useState(false);
+    const [editComprehension,setEditComprehension]=useState(false),[editProduction,setEditProduction]=useState(false);
     const [face,setFace]=useState(0),[back,setBack]=useState(false);
     const rawEditor=useRef<HTMLDetailsElement>(null);
     const active=useRef(true);
@@ -184,14 +185,14 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,manual,
             {editingRaw&&<Button onClick={()=>{++revision.current;setEditingRaw(false);setError('');setRaw('');}}>Discard JSON edits</Button>}
         </details>
         <TextField size="small" label="Translation" value={draft.translation} onChange={e=>edit('translation',e.target.value)}/>
-        <Box component="details" sx={{border:1,borderColor:'divider',borderRadius:1,p:1.5}}><summary>Comprehension · Edit</summary>
-            {(['register','whenToUse','chunks'] as const).map(editor)}
+        <Box component="details" onToggle={e=>setEditComprehension(e.currentTarget.open)} sx={{border:1,borderColor:'divider',borderRadius:1,p:1.5}}><summary>Comprehension · Edit</summary>
+            {editComprehension&&<>{(['register','whenToUse','chunks'] as const).map(editor)}
             <details><summary>Learn the structure</summary>{editor('patterns')}{editor('examples')}</details>
-            <details><summary>Deeper understanding and nuances</summary>{editor('focusNotes')}{editor('details')}</details>
+            <details><summary>Deeper understanding and nuances</summary>{editor('focusNotes')}{editor('details')}</details></>}
         </Box>
         <FormControlLabel label="Include production card" control={<Checkbox checked={production} onChange={e=>{++revision.current;include(e.target.checked);if(e.target.checked&&!draft.production)edit('production',blank(exercise));}}/>}/>
         {(draft.productionReason||fields&&!draft.production)&&<small>{draft.productionReason||'This analysis includes comprehension only.'}</small>}
-        {production&&<details><summary>Production · Edit</summary><Fields name="Production" shape={exercise} value={draft.production} change={v=>edit('production',v)}/></details>}
+        {production&&<details onToggle={e=>setEditProduction(e.currentTarget.open)}><summary>Production · Edit</summary>{editProduction&&<Fields name="Production" shape={exercise} value={draft.production} change={v=>edit('production',v)}/>}</details>}
         {!error&&(editingRaw||dirty&&result.error)&&<small role="alert">{(editingRaw?'Apply or discard the JSON edits before exporting.':result.error)}</small>}
         {fields&&!editingRaw?<Typography variant="body2" role="status">Analysis ready · {production?'2 cards':'1 card'} → {decks[1]}{production?' + '+decks[2]:''}</Typography>:
             !dirty&&!error&&!editingRaw&&<Typography variant="body2">Fill or import an analysis to enable Export.</Typography>}

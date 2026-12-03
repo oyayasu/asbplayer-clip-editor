@@ -134,3 +134,19 @@ def verify_scene(frame,expected_video):
     comprehension,production=sorted(anki('cardsInfo',cards=note['cards']),key=lambda c:c['ord'])
     assert filename in comprehension['question'] and filename not in production['question']
     assert filename in production['answer']
+
+    import os
+    if os.getenv('JP_QT_PROBE'):
+        import time
+        from pathlib import Path
+        directory=Path(os.environ['JP_QT_PROBE'])
+        request=directory/'request.tmp'
+        request.write_text(json.dumps({'card':comprehension['cardId'],'filename':filename}))
+        request.replace(directory/'request.json')
+        result=directory/'result.json'
+        for _ in range(100):
+            if result.exists():break
+            time.sleep(.2)
+        observed=json.loads(result.read_text())
+        assert not observed.get('error') and observed['width']>0 and observed['time']>.15,observed
+        print('PASS desktop Anki Qt reviewer decoded and played the exported scene:',observed,flush=True)

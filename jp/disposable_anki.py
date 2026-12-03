@@ -33,6 +33,9 @@ def ready():
         QTimer.singleShot(100,ready)
         return
     owner.startWebServer()
+    if os.getenv('JP_QT_PROBE'):
+        from desktop_playback import watch
+        watch(os.environ['JP_QT_PROBE'])
     print('Disposable Anki profile open',flush=True)
 QTimer.singleShot(100,ready)
 app.exec()

@@ -236,6 +236,18 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     video_command({'command':'subtitles','value':[subtitle],'names':['fixture.srt']})
     expect(video_page.locator('ruby rt').filter(has_text='たべる').first).to_be_visible(timeout=20000)
     assert video_command({'command':'request-subtitles'})['subtitles'][0]['text']=='食べる'
+    side=ctx.new_page()
+    side.goto(base+'/sidepanel.html',wait_until='domcontentloaded')
+    video_page.bring_to_front()
+    row=side.locator('.asb-subtitles ruby rt').filter(has_text='たべる').first
+    expect(row).to_be_attached(timeout=30000)
+    service({'op':'save','prefs':{**prefs,'mode':'off'}})
+    expect(row).to_have_count(0)
+    expect(side.locator('.asb-subtitles').filter(has_text='食べる').first).to_be_attached()
+    service({'op':'save','prefs':{**prefs,'mode':'full','size':65,'color':'#bb3366'}})
+    expect(row).to_have_css('color','rgb(187, 51, 102)')
+    side.close()
+    print('PASS packaged side panel follows raw subtitle, full-word/off and custom color.',flush=True)
     print('PASS real video playback overlay and unmodified raw cue.')
     if 'firefox' not in root.name or os.getenv('JP_LIVE_STREMIO'):scene_flow(ctx,evaluate,profile,msg)
     if os.getenv('JP_LIVE_STREMIO'):
