@@ -74,7 +74,15 @@ def automatic_flow(ctx, page, frame, previews):
     expect(export).to_be_enabled()
     card=frame.frame_locator('iframe[title="Japanese card preview"]')
     expect(card.locator('.line')).to_have_text(captured)
-    if previews: page.screenshot(path=previews/'editor-ready.png')
+    if previews:
+        frame.get_by_role('textbox',name='Translation',exact=True).evaluate("node=>node.scrollIntoView({block:'center'})")
+        page.screenshot(path=previews/'editor-ready.png')
+        previous=page.viewport_size
+        page.set_viewport_size({'width':375,'height':760})
+        expect(export).to_be_visible()
+        assert frame.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        page.screenshot(path=previews/'editor-narrow.png')
+        if previous:page.set_viewport_size(previous)
     frame.get_by_role('button',name='Manual',exact=True).click()
     expect(export).to_be_enabled()
     ai.close()
@@ -201,7 +209,10 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture"):
                   round(100*(stats['bytes']/legacy['bytes']-1),1),flush=True)
         print('PASS cancellation, playback state restoration, retry and aligned synthesized speech correlation',quality,flush=True)
         if os.getenv('JP_PREVIEWS'):
-            (Path(os.environ['JP_PREVIEWS'])/'measured-speech.webm').write_bytes(captured.read_bytes())
+            destination=Path(os.environ['JP_PREVIEWS'])
+            (destination/'measured-speech.webm').write_bytes(captured.read_bytes())
+            subprocess.run(['ffmpeg','-y','-v','error','-i',str(video),'-ss',str(start/1000),
+                '-t',str((end-start)/1000),'-vn','-c:a','flac',str(destination/'reference-speech.flac')],check=True)
     expected=base64.b64encode(captured.read_bytes()).decode()
     if os.getenv('JP_LIVE_ANKI_PROFILE'):
         from live_anki import verify_scene

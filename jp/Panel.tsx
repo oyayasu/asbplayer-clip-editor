@@ -61,10 +61,12 @@ export default function Panel(props:Props){
     return <Box sx={theme=>({display:'grid',gap:1,my:1,'& .MuiButton-outlinedPrimary,& .MuiButton-textPrimary':{color:theme.palette.mode==='dark'?'#f48fb1':'#9c2857'},'& .MuiButton-containedPrimary':{backgroundColor:theme.palette.mode==='dark'?'#f48fb1':'#9c2857',color:theme.palette.mode==='dark'?'#222':'#fff'}})}>
         <Stack spacing={1}>
             {focus.map((v,i)=><Stack key={i} direction="row" alignItems="center">
-                {v && activeFocus!==i ? <Button type="button" aria-label={'Edit focus '+(i+1)} sx={{textTransform:'none',justifyContent:'start',flex:1}} onClick={()=>setActiveFocus(i)}><Annotated context={sentence} correction={manual} text={v} prefs={prefs} service={props.service}/></Button> :
+                <Box sx={{flex:1,minWidth:0}}>
+                {v && activeFocus!==i ? <Button type="button" aria-label={'Edit focus '+(i+1)} sx={{textTransform:'none',justifyContent:'start',minHeight:40,width:'100%'}} onClick={()=>setActiveFocus(i)}><Annotated context={sentence} correction={manual} text={v} prefs={prefs} service={props.service}/></Button> :
                 <TextField onFocus={()=>setActiveFocus(i)} onBlur={()=>setActiveFocus(-1)} autoFocus={activeFocus===i} label={i===0?'Focus (optional)':'Additional focus '+(i+1)} size="small" fullWidth value={v}
-                    helperText={i===0?'Leave empty to study the entire sentence.':undefined}
                     onChange={e=>{invalidate();setFocus(focus.map((old,j)=>i===j?e.target.value:old));}}/>}
+                {i===0 && <Typography variant="caption" color="text.secondary" sx={{mx:1.5}}>Leave empty to study the entire sentence.</Typography>}
+                </Box>
                 {focus.length>1 && <IconButton color="primary" aria-label={'Remove focus '+(i+1)} onClick={()=>setFocus(focus.filter((_,j)=>j!==i))}>−</IconButton>}
                 {i===focus.length-1 && <IconButton color="primary" aria-label="Add focus" onClick={()=>setFocus([...focus,''])}>+</IconButton>}
             </Stack>)}
@@ -88,6 +90,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,manual,
     const [production,include]=useState(false),[phase,setPhase]=useState(''),[error,setError]=useState('');
     const [raw,setRaw]=useState(''),[showPrompt,show]=useState(false),[dirty,setDirty]=useState(false),[editingRaw,setEditingRaw]=useState(false);
     const [editComprehension,setEditComprehension]=useState(false),[editProduction,setEditProduction]=useState(false);
+    const [copied,setCopied]=useState(false);
     const [face,setFace]=useState(0),[back,setBack]=useState(false);
     const rawEditor=useRef<HTMLDetailsElement>(null);
     const active=useRef(true);
@@ -164,7 +167,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,manual,
         {media.sentenceHost && createPortal(sentenceReading,media.sentenceHost)}
         <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
         {mode==='automatic'?<Button size="small" variant="contained" disabled={!!phase||!id.sentence.trim()} onClick={fill}>{phase||'Fill'}</Button>:<>
-            <Button size="small" variant="outlined" disabled={!id.sentence.trim()} onClick={async()=>{try{await navigator.clipboard.writeText(modelPrompt);}catch{show(true);}}}>Copy prompt</Button>
+            <Button size="small" variant="outlined" disabled={!id.sentence.trim()} onClick={async()=>{try{await navigator.clipboard.writeText(modelPrompt);setCopied(true);show(false);}catch{setCopied(false);show(true);}}}>Copy prompt</Button>
             <Button size="small" variant="outlined" onClick={async()=>{
                 const current=++revision.current;
                 let input='';
@@ -177,6 +180,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,manual,
                 }
             }}>Paste JSON</Button></>}
         </Stack>
+        {copied&&mode==='manual'&&!dirty&&<Typography variant="caption" role="status">Prompt copied.</Typography>}
         {showPrompt&&<TextField multiline value={modelPrompt} label="Copy this prompt"/>}
         {error&&<Typography variant="body2" color="error" role="alert">{error}</Typography>}
         {(error.startsWith('production.')||error.startsWith('production:'))&&editingRaw&&<Button onClick={()=>void apply(raw,true)}>Import comprehension only</Button>}

@@ -129,9 +129,11 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
         frame.get_by_role('button',name='Edit sentence').scroll_into_view_if_needed()
         page.screenshot(path=folder/'editor-before-ai.png')
     # Real clipboard paths in the packaged Chromium editor, under an explicit permission grant.
+    page.bring_to_front()
     ctx.grant_permissions(['clipboard-read','clipboard-write'],origin='https://example.org')
     frame.get_by_role('button',name='Copy prompt').click()
-    assert 'Quoted DATA:' in page.evaluate('navigator.clipboard.readText()')
+    expect(frame.get_by_text('Prompt copied.',exact=True)).to_be_visible(timeout=5000)
+    page.wait_for_function("async()=> (await navigator.clipboard.readText()).includes('Quoted DATA:')")
     paste=frame.get_by_role('button',name='Paste JSON',exact=True)
     def clipboard_import(value):
         page.evaluate('s=>navigator.clipboard.writeText(s)',value)
