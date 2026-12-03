@@ -99,6 +99,19 @@ def scene_flow(ctx,evaluate,profile,message):
     assert {s['codec_name'] for s in result['streams']}=={'opus','vp8'}
     ends=[max(float(p['pts_time']) for p in result['packets'] if p['stream_index']==s['index']) for s in result['streams']]
     assert all(.8<t<1.4 for t in ends) and abs(ends[0]-ends[1])<.2,ends
+    expected=base64.b64encode(captured.read_bytes()).decode()
+    if os.getenv('JP_LIVE_ANKI_PROFILE'):
+        from live_anki import verify_scene
+        frame.get_by_label('Definition language').select_option('pt-BR')
+        data=json.loads((folder/'fixtures/question.json').read_text())
+        raw=frame.get_by_label('Japanese JSON',exact=True)
+        if not raw.is_visible():frame.locator('summary').filter(has_text='Import or edit Japanese JSON').click()
+        raw.fill(json.dumps(data,ensure_ascii=False))
+        frame.get_by_role('button',name='Apply JSON',exact=True).click()
+        verify_scene(frame,expected)
+        page.close()
+        print('PASS original scene exported with inline video, independent audio and identical stored bytes.',flush=True)
+        return
     frame.get_by_role('button',name='Image',exact=True).click()
     expect(recorded).to_have_count(0)
     page.close()
