@@ -15,6 +15,15 @@ export function initJsonRelay(): void {
    if(state && sender.tab?.id===state.tabId)state.sent=true;
    return false;
   }
+  if(msg?.action==='ASB_RELAY_RESULT'){
+   (async()=>{
+    const tab=await browser.tabs.get(msg.tabId);
+    if(!matchHost(tab.url,msg.provider))throw Error('AI tab navigated away.');
+    return browser.tabs.sendMessage(msg.tabId,{namespace:'asb-json-relay',action:'STATUS',requestId:msg.requestId});
+   })().then(result=>{if(!result?.pending)requests.delete(msg.requestId);respond(result);},
+     ()=>respond({ok:false,interrupted:true,error:'Response delivery interrupted. The AI tab may have closed or reloaded.'}));
+   return true;
+  }
   if(msg?.action!=='ASB_JSON_RELAY_RUN')return false;
   (async()=>{
    const provider=String(msg.provider||'chatgpt');
@@ -30,13 +39,16 @@ export function initJsonRelay(): void {
    }else{
      await browser.tabs.executeScript(tabId,{file:'/json-relay/content.js'});
    }
-   const requestId=typeof msg.requestId==='string'?msg.requestId:undefined;
-   if(requestId)requests.set(requestId,{tabId,sent:false});
+   const requestId=msg.requestId||crypto.randomUUID();
+   requests.set(requestId,{tabId,sent:false});
+   setTimeout(()=>requests.delete(requestId),14*60_000);
    let result;
    try{result=await browser.tabs.sendMessage(tabId,{namespace:'asb-json-relay',action:'RUN',prompt,requestId});}
-   finally{if(requestId)requests.delete(requestId);}
-   if(!result?.ok)throw Error(result?.error||'A captura falhou.');
-   return {ok:true,response:result.response};
+   catch{
+    // A lost acknowledgement can follow a successful click. Read status, never resubmit.
+    result=await browser.tabs.sendMessage(tabId,{namespace:'asb-json-relay',action:'STATUS',requestId});
+   }
+   return {...result,tabId,requestId};
   })().then(respond).catch(e=>respond({ok:false,error:String(e.message||e)}));
   return true;
  });

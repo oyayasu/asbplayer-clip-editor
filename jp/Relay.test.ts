@@ -1,0 +1,53 @@
+import {readFileSync} from 'fs';
+import {resolve} from 'path';
+
+const source=readFileSync(resolve(__dirname,'../../../extension/public/json-relay/content.js'),'utf8');
+function provider(){
+    let receive!:Function;
+    const runtime={onMessage:{addListener:(listener:Function)=>{receive=listener;}},sendMessage:async()=>({})};
+    new Function('chrome','location','globalThis',source)({runtime},{hostname:'chatgpt.com',pathname:'/c/test'},{});
+    return (action:string,requestId:string,prompt='test prompt')=>{
+        let answer:any;
+        receive({namespace:'asb-json-relay',action,requestId,prompt},{},(value:any)=>{answer=value;});
+        return answer;
+    };
+}
+beforeEach(()=>{jest.useFakeTimers();document.body.innerHTML='<form><textarea name="prompt"></textarea><button type="submit">Send</button></form>';});
+afterEach(()=>{jest.clearAllTimers();jest.useRealTimers();document.body.replaceChildren();});
+test('hidden-tab style remount, nested response blocks, no completion controls and replay of a lost acknowledgement',async()=>{
+    const run=provider(), id='test-unique-receipt';
+    const initial=document.createElement('article');
+    initial.dataset.turn='assistant';initial.innerHTML='<div class="markdown">old response</div>';
+    document.body.prepend(initial);
+    let sends=0;
+    const complete=JSON.stringify({translation:'行'.repeat(4800),_asbReceipt:id});
+    document.querySelector('form')!.onsubmit=e=>{
+        e.preventDefault();sends++;
+        initial.outerHTML=initial.outerHTML;
+        const turn=document.createElement('article');turn.dataset.turn='assistant';
+        turn.innerHTML='<div data-message-author-role="assistant"><div class="markdown">Reasoning</div><div class="markdown"><pre><code></code></pre></div></div>';
+        turn.querySelector('code')!.textContent=complete.slice(0,-1);
+        document.body.append(turn);
+        setTimeout(()=>{const copy=turn.cloneNode(true) as HTMLElement;copy.querySelector('code')!.textContent=complete;turn.replaceWith(copy);},6500);
+    };
+    expect(run('RUN',id).pending).toBe(true);
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(run('RUN',id).pending).toBe(true);
+    expect(run('STATUS','unrelated').ok).toBe(false);
+    await jest.advanceTimersByTimeAsync(7000);
+    expect(run('STATUS',id)).toEqual({ok:true,response:complete});
+    expect(sends).toBe(1);
+});
+test('valid partial JSON stays pending until this turn finishes; old controls do not count',async()=>{
+    const run=provider(),id='late-actions';
+    const old=document.createElement('article');old.dataset.turn='assistant';
+    old.innerHTML='<div class="markdown">old</div><button data-testid="copy-turn-action-button"></button>';
+    document.body.append(old);
+    document.querySelector('form')!.onsubmit=e=>{
+        e.preventDefault();const turn=document.createElement('section');turn.dataset.turn='assistant';
+        turn.innerHTML='<div class="markdown">{"translation":"partial"}</div>';document.body.append(turn);
+        setTimeout(()=>{turn.innerHTML='<div class="markdown">{"translation":"final"}</div><button data-testid="copy-turn-action-button"></button>';},8000);
+    };
+    run('RUN',id);await jest.advanceTimersByTimeAsync(6500);expect(run('STATUS',id).pending).toBe(true);
+    await jest.advanceTimersByTimeAsync(6000);expect(run('STATUS',id).response).toBe('{"translation":"final"}');
+});

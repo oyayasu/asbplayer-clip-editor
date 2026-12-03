@@ -26,7 +26,9 @@ const PROFILES = {
       'section[data-turn="assistant"] .markdown',
       '[data-message-author-role="assistant"] .markdown',
       '[data-message-author-role="assistant"]',
-      '[data-role="assistant"] .markdown','.agent-turn .markdown'
+      '[data-role="assistant"] .markdown','.agent-turn .markdown',
+      '[data-turn="assistant"]','[data-role="assistant"]','[data-testid="assistant-message"]',
+      '[data-content-search-unit-key$=":assistant"]'
     ],
     stop: ['button[data-testid="stop-button"]','button[aria-label="Stop generating"]','button[aria-label*="Stop" i]','button[aria-label*="Interromper" i]'],
     complete: ['button[data-testid="copy-turn-action-button"]','button[aria-label="Copy message"]','button[aria-label="Copiar mensagem"]','button[aria-label*="Copy message" i]']
@@ -47,7 +49,7 @@ const PROFILES = {
     ],
     reply: [
       'model-response message-content','message-content',
-      'model-response .response-content','model-response .model-response-text','model-response'
+      'model-response .response-content','model-response .model-response-text','model-response','[data-test-id="model-response"]'
     ],
     stop: ['button[aria-label*="Stop response" i]','button[aria-label*="Stop" i]','button[aria-label*="Interromper" i]'],
     complete: ['button[aria-label*="copy response" i]', 'button[aria-label*="copiar resposta" i]', 'copy-button button']
@@ -86,35 +88,50 @@ function nodesFor(config, field, visibleOnly=true) {
   }
   return {nodes:[],selector:''};
 }
-function responseText(node) {
-  const blocks = node?.querySelectorAll('pre code');
-  if (blocks?.length === 1) {
-    const outside=node.cloneNode(true);
-    outside.querySelector('pre').remove();
-    if (!/[{}]/.test(outside.textContent)) return blocks[0].textContent.trim();
-  }
-  return String(node?.innerText || node?.textContent || '').trim();
-}
-const turnSelector='section[data-turn],article,model-response,[data-testid^="conversation-turn-"],[data-message-author-role="assistant"]';
+const turnSelector='[data-turn="assistant"],article,[data-testid^="conversation-turn-"],model-response,[data-test-id="model-response"]';
+const authorSelector='[data-message-author-role="assistant"],[data-role="assistant"],[data-testid="assistant-message"],[data-content-search-unit-key$=":assistant"]';
 function turnOf(node) {
-  // Prefer the conversation turn: the copy action often lives beside the message body.
-  return node.closest('section[data-turn],article,model-response,[data-testid^="conversation-turn-"]') ||
-      node.closest(turnSelector) || node;
+  return node.closest(turnSelector) || node.closest(authorSelector) || node;
 }
 function responses(config) {
-  const turns=new Map();
-  for (const selector of config.reply) {
-    for (const node of document.querySelectorAll(selector)) {
-      if(node.closest('user-query,[data-message-author-role="user"],section[data-turn="user"]'))continue;
-      const turn=turnOf(node);
-      if (!turns.has(turn)) turns.set(turn,node);
-    }
+  const turns=new Set();
+  for(const node of document.querySelectorAll(config.reply.join(','))){
+    if(!node.closest('user-query,[data-message-author-role="user"],[data-turn="user"]'))turns.add(turnOf(node));
   }
-  return turns;
+  return Array.from(turns).filter(turn=>!Array.from(turns).some(other=>other!==turn && other.contains(turn)));
 }
-function messageId(node) {
-  return node.closest('[data-message-id]')?.dataset.messageId ||
-    turnOf(node).querySelector('[data-message-id]')?.dataset.messageId || turnOf(node).id;
+function messageId(turn) {
+  return turn.getAttribute('data-message-id') || turn.querySelector('[data-message-id]')?.getAttribute('data-message-id') ||
+      turn.getAttribute('data-turn-id') || turn.id;
+}
+function responseText(turn) {
+  // Providers may mount a reasoning pane, toolbar, and final Markdown as siblings.
+  const bodyNodes=Array.from(turn.querySelectorAll('message-content,[data-markdown-text-style="assistant-message"],.markdown,.response-content,.model-response-text'));
+  const leaves=bodyNodes.filter(n=>!bodyNodes.some(other=>other!==n && n.contains(other)));
+  const sources=leaves.length?leaves:[turn];
+  const pieces=sources.map(n=>{
+    const copy=n.cloneNode(true);
+    copy.querySelectorAll('button,[role="button"],[aria-hidden="true"],[hidden],script,style,model-thoughts').forEach(el=>el.remove());
+    const codes=Array.from(copy.querySelectorAll('pre code,code-block code'));
+    if(codes.length===1){
+      const raw=codes[0].textContent;
+      (codes[0].closest('pre,code-block')||codes[0]).remove();
+      if(!/[{}]/.test(copy.textContent))return raw;
+    }
+    copy.querySelectorAll('br').forEach(el=>el.replaceWith('\n'));
+    copy.querySelectorAll('p,pre,div').forEach(el=>el.append('\n'));
+    return copy.textContent;
+  }).filter(v=>v.trim());
+  const objects=pieces.filter(v=>/[{}]/.test(v));
+  return (objects.length?objects:pieces).join('\n').trim();
+}
+function hasReceipt(text,id){
+  // A request-specific acknowledgement is useful when the site exposes no end-of-turn UI.
+  if(!text.includes(id))return false;
+  try {
+    const value=JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/gi,''));
+    return Object.keys(value).at(-1)==='_asbReceipt' && value._asbReceipt===id;
+  }catch{return false;}
 }
 function chooseInput(config) { return nodesFor(config,'input').nodes.at(-1) || null; }
 function chooseSend(config,input) {
@@ -179,9 +196,12 @@ async function perform(prompt,requestId) {
   try {
     if(isBusy(config))throw Error('Wait for the current AI response to finish before using Fill.');
     const before=responses(config);
-    const baselineNodes=new Set(before.keys());
-    const previousTexts=new Set(Array.from(before.values(),responseText).filter(Boolean));
-    const previousIds=new Set(Array.from(before.values(),messageId).filter(Boolean));
+    const userSelector='user-query,[data-message-author-role="user"],[data-turn="user"]';
+    const userNodes=new Set(document.querySelectorAll(userSelector));
+    const userTexts=new Set(Array.from(userNodes,n=>n.textContent));
+    const baselineNodes=new Set(before);
+    const previousTexts=new Set(before.map(responseText).filter(Boolean));
+    const previousIds=new Set(before.map(messageId).filter(Boolean));
     const input=chooseInput(config);
     fill(input,prompt);
     await sleep(500);
@@ -194,43 +214,94 @@ async function perform(prompt,requestId) {
     if(!button)throw Error('Send button not found in the selected AI tab.');
     if(button.disabled||button.getAttribute('aria-disabled')==='true')throw Error('The AI site did not enable its send button.');
 
-    button.click();
-    if(requestId)void chrome.runtime.sendMessage({action:'ASB_RELAY_SENT',requestId}).catch(()=>{});
-    const started=Date.now(),until=started+180000;
-    let latest='',lastChange=Date.now(),saw=false,streamingTurn;
-
-    while(Date.now()<until){
-      await sleep(550);
-      const current=responses(config);
-      const fresh=Array.from(current).filter(([turn,node])=>!baselineNodes.has(turn) &&
-        !previousIds.has(messageId(node)) && usable(node));
-      if(fresh.length>1)throw Error('Multiple new assistant turns appeared. Paste the intended response.');
-      const [turn,node]=fresh[0]||[];
-      if(node){
-        const value=responseText(node);
-        // A provider can remount the previous message while appending a turn.
-        if(value && !(previousTexts.has(value) && current.size<=before.size)){
-          saw=true;
-          const streaming=isBusy(config);
-          if(streaming)streamingTurn=turn;
-          if(value!==latest){latest=value;lastChange=Date.now();}
-          if(!streaming && Date.now()-lastChange>=2000 &&
-              (isComplete(config,node)||streamingTurn===turn))return latest;
+    const initialPath=location.pathname;
+    let path=initialPath;
+    const started=Date.now();
+    let latest='', changed=started, evidence='', saw=false, sawBusy=false, turnKey='', candidate;
+    let wake, timer;
+    const signal=()=>{if(wake){const resolve=wake;wake=undefined;clearTimeout(timer);resolve();}};
+    let scheduled;
+    const observer=new MutationObserver(()=>{
+      if(!scheduled)scheduled=setTimeout(()=>{scheduled=undefined;signal();},120);
+    });
+    observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,
+      attributeFilter:['aria-busy','aria-label','data-is-streaming','data-message-status','data-testid','class']});
+    const nextChange=()=>new Promise(resolve=>{wake=resolve;timer=setTimeout(signal,1000);});
+    try{
+      button.click();
+      if(requestId)void chrome.runtime.sendMessage({action:'ASB_RELAY_SENT',requestId}).catch(()=>{});
+      while(Date.now()-started<12*60_000){
+        if(location.pathname!==path){
+          if(path!==initialPath || !['/','/app','/app/'].includes(initialPath))
+            throw Error('Conversation changed after submission. Retry from the current conversation.');
+          path=location.pathname;
         }
+        const streaming=isBusy(config);
+        if(streaming)sawBusy=true;
+        const users=Array.from(document.querySelectorAll(userSelector));
+        const latestUser=users.at(-1);
+        const ourPrompt=latestUser?.textContent?.includes(requestId);
+        if(latestUser && !ourPrompt && !userNodes.has(latestUser) && !userTexts.has(latestUser.textContent))
+          throw Error('Another user turn appeared after submission. The response was not imported.');
+        const fresh=[];
+        for(const turn of responses(config)){
+          const id=messageId(turn);
+          if(ourPrompt && !(latestUser.compareDocumentPosition(turn)&Node.DOCUMENT_POSITION_FOLLOWING))continue;
+          const existing=baselineNodes.has(turn)||previousIds.has(id);
+          // A provider may reuse even the original message element. Only the new receipt
+          // can establish ownership of content in a baseline turn.
+          if(existing && turn!==before.at(-1))continue;
+          const value=responseText(turn);
+          if(!value || previousTexts.has(value))continue;
+          const receipt=hasReceipt(value,requestId);
+          if(value.includes('"_asbReceipt"') && !value.includes(requestId))continue;
+          if(!existing||receipt)fresh.push({turn,id,value,receipt});
+        }
+        if(fresh.length>1)throw Error('Multiple assistant responses appeared after submission. Use Paste JSON for the intended response.');
+        if(fresh.length){
+          const {turn,id,value,receipt}=fresh[0];
+          if(candidate && candidate!==turn && turnKey && id && turnKey!==id)
+            throw Error('Assistant response identity changed after submission. Use Paste JSON.');
+          candidate=turn;turnKey=id||turnKey;saw=true;
+          if(value!==latest){latest=value;changed=Date.now();}
+          const inFlight=streaming || turn.matches('[aria-busy="true"],[data-is-streaming="true"]') ||
+              !!turn.querySelector('[aria-busy="true"],[data-is-streaming="true"],[data-message-status="streaming"]');
+          if(inFlight)sawBusy=true;
+          evidence=isComplete(config,turn)?'turn-action':receipt?'request-receipt':sawBusy?'generation-ended':'';
+          if(!inFlight && evidence && Date.now()-changed>=2000){
+            console.info('[ASB relay]',requestId,config.id,'response collected',evidence);
+            return latest;
+          }
+        }
+        if(!saw && Date.now()-started>14000 && fieldText(input).trim()===prompt.trim())
+          throw Error('Prompt remains in the composer. Submission was not confirmed.');
+        await nextChange();
       }
-      if(!saw && Date.now()-started>14000 && fieldText(input).trim()===String(prompt).trim())
-        throw Error('The prompt is still in the AI input; automatic send did not complete.');
-    }
-    throw Error(saw?'The AI response did not stabilize within three minutes.':'No new AI response was detected within three minutes.');
+      throw Error(saw?'Assistant response detected; completion unconfirmed.':'Prompt submitted; no matching assistant response detected.');
+    }finally{observer.disconnect();clearTimeout(scheduled);clearTimeout(timer);wake=undefined;}
   } finally { active=false; }
 }
 
+let job;
 chrome.runtime.onMessage.addListener((message,_sender,reply)=>{
   if(message?.namespace!=='asb-json-relay')return;
   if(message.action==='PING'){reply({ok:true,provider:profile().id});return;}
+  const id=message.requestId;
+  if(!id || typeof id!=='string')return;
+  if(message.action==='STATUS'){
+    reply(job?.id===id ? job.result||{ok:true,pending:true} : {ok:false,error:'Response delivery interrupted: the AI document or request changed.'});
+    return;
+  }
   if(message.action==='RUN'){
-    perform(String(message.prompt||''),message.requestId).then(response=>reply({ok:true,response})).catch(error=>reply({ok:false,error:String(error?.message||error)}));
-    return true;
+    if(job?.id===id){reply(job.result||{ok:true,pending:true});return;}
+    if(active){reply({ok:false,error:'This AI tab is processing another request.'});return;}
+    const current={id,result:null};
+    job=current;
+    const prompt='For this request, append "_asbReceipt": "'+id+'" as the LAST top-level property in your completed JSON object.\n'+String(message.prompt||'');
+    perform(prompt,id).then(response=>{current.result={ok:true,response};},
+      error=>{current.result={ok:false,error:'['+profile().id+' '+id.slice(0,8)+'] '+error.message};})
+      .finally(()=>setTimeout(()=>{if(job===current)job=undefined;},120000));
+    reply({ok:true,pending:true});
   }
 });
 })();

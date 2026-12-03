@@ -32,7 +32,7 @@ assert(dialog.includes("gridTemplateColumns:'repeat(2,minmax(0,1fr))'"));
 assert(dialog.includes('request={jsonRelayRequest}'));
 assert(ui.includes("command: 'json-relay'"));
 assert(ui.includes('jsonRelayRequest={jsonRelayRequest}'));
-assert(ui.includes('190_000'));
+assert(ui.includes('800_000'));
 for (const source of [controller, tabController]) {
   assert(source.includes("case 'json-relay'"));
   assert(source.includes("action: 'ASB_JSON_RELAY_RUN'"));

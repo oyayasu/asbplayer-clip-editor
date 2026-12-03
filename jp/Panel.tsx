@@ -88,6 +88,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
         focusNotes:id.focusTerms.map(term=>({term,sourceForm:'',explanation:'',reading:''}))}));
     const [local,setLocal]=useState<Token[][]>([]);
     const [production,include]=useState(false),[phase,setPhase]=useState(''),[error,setError]=useState('');
+    const [diagnostic,setDiagnostic]=useState('');
     const [raw,setRaw]=useState(''),[showPrompt,show]=useState(false),[dirty,setDirty]=useState(false),[editingRaw,setEditingRaw]=useState(false);
     const [editComprehension,setEditComprehension]=useState(false),[editProduction,setEditProduction]=useState(false);
     const [copied,setCopied]=useState(false);
@@ -140,6 +141,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
         if(phase)return;
         const requestedRevision=revision.current, requestId=uuid();
         let waiting=true;
+        setDiagnostic(provider+' · '+requestId.slice(0,8)+' · submission');
         setPhase('Sending prompt…');setError('');
         const poll=window.setInterval(async()=>{
             try{
@@ -150,7 +152,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
         try{if(!relay)throw Error('Automatic mode requires the extension editor.');
             const r=await relay({provider,prompt:modelPrompt,requestId});waiting=false;if(!active.current)return;
             if(revision.current!==requestedRevision)return;
-            if(!r.ok)throw Error(r.error||'Relay failed');setPhase('Validating response…');setRaw(r.response||'');setEditingRaw(true);await apply(r.response||'');
+            if(!r.ok)throw Error(r.error||'Relay failed');setDiagnostic(provider+' · '+requestId.slice(0,8)+' · response delivered to editor');setPhase('Validating response…');setRaw(r.response||'');setEditingRaw(true);await apply(r.response||'');
         }catch(e){if(active.current&&requestedRevision===revision.current)setError((e as Error).message);}finally{waiting=false;window.clearInterval(poll);if(active.current)setPhase('');}
     }
     function editor(k:'register'|'whenToUse'|'chunks'|'focusNotes'|'patterns'|'examples'|'details'){
@@ -187,6 +189,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
         {copied&&mode==='manual'&&!dirty&&<Typography variant="caption" role="status">Prompt copied.</Typography>}
         {showPrompt&&<TextField multiline value={modelPrompt} label="Copy this prompt"/>}
         {error&&<Typography variant="body2" color="error" role="alert">{error}</Typography>}
+        {error&&mode==='automatic'&&diagnostic&&<details><summary>Relay diagnostics</summary><small>{diagnostic}{editingRaw?(error.startsWith('JSON')?' · JSON parsing failed':' · study validation failed'):''}</small></details>}
         {(error.startsWith('production.')||error.startsWith('production:'))&&editingRaw&&<Button onClick={()=>void apply(raw,true)}>Import comprehension only</Button>}
         <details ref={rawEditor}><summary>Review or correct JSON</summary>
             <TextField fullWidth multiline maxRows={9} label="Japanese JSON" value={raw} onPaste={e=>{
