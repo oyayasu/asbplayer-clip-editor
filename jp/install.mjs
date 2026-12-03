@@ -12,7 +12,7 @@ execFileSync('git',['apply','--check',path.join(src,'integration.patch')],{cwd:r
 execFileSync('git',['apply',path.join(src,'integration.patch')],{cwd:root});
 execFileSync('git',['apply',path.join(src,'next.patch')],{cwd:root});
 for(const target of [dict,service,components])fs.mkdirSync(target,{recursive:true});
-for(const file of ['Layout.ts','Controls.tsx','Scene.tsx','Readings.ts','Study.ts','Cards.ts','Contract.ts','Export.ts','Fields.tsx','Panel.tsx','Study.test.ts','Panel.test.tsx'])fs.copyFileSync(path.join(src,file),path.join(components,file));
+for(const file of ['Response.ts','Layout.ts','Controls.tsx','Scene.tsx','Readings.ts','Study.ts','Cards.ts','Contract.ts','Export.ts','Fields.tsx','Panel.tsx','Study.test.ts','Panel.test.tsx'])fs.copyFileSync(path.join(src,file),path.join(components,file));
 fs.cpSync(path.join(src,'fixtures'),path.join(components,'fixtures'),{recursive:true});
 for(const file of ['Service.ts','Playback.ts','ReadingSettings.tsx','SceneRecorder.ts'])fs.copyFileSync(path.join(src,file),path.join(service,file));
 fs.cpSync(path.join(pkg,'dict'),dict,{recursive:true});

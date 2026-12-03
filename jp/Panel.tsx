@@ -84,8 +84,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...medi
     },[id,draft,prefs,production,local]);
     useLayoutEffect(()=>{onFields(editingRaw?null:result.fields);},[onFields,result,editingRaw]);
     function apply(input:string,comprehensionOnly=false){
-        const value=comprehensionOnly?JSON.stringify({...JSON.parse(input.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'')),production:null}):input;
-        const s=parseStudy(value,id);
+        const s=parseStudy(input,id,comprehensionOnly);
         ++revision.current;
         setDraft(s);include(!!s.production);setEditingRaw(false);setRaw('');setDirty(true);setError('');applied();
     }

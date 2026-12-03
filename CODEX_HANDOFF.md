@@ -8,10 +8,10 @@ Branch: build-automatic
 Read AGENTS.md, NEXT_UPDATE_SPEC.md and CODEX_HANDOFF.md in their entirety.
 Development scope: Chromium exclusively. Brave primary, Chrome secondary. Firefox suspended.
 Baseline commits: bb781150fd0c008358b77607b7bad2c78b066d9b (previous tested build), 54e48a7e23fd8d13f37681b8b829ddb0f4337568 (baseline documentation).
-Latest working commits: same baseline. Current stage establishes the specification and resumable checkpoint.
-Completed requirements: baseline inspected, original requirements saved, instructions updated.
-Validated behavior: prior build results only. No new runtime tests at this checkpoint.
+Latest working commits: 14b9fefbbf5613152dd7c06da7231b11205ff56c4 (specification checkpoint). The commit containing this handoff introduces the shared response reader.
+Completed requirements: baseline inspected, spec saved. jp/Response.ts strips wrapper whitespace only outside strings; jp/Study.ts and Panel.tsx share it including explicit production omission, with spelling review for reported generated forms. jp/install.mjs copies the reader. Japanese prompt distinguishes raw orthography and notation.
+Validated behavior: patched common: ./node_modules/.bin/jest --runInBand components/japanese/Study.test.ts components/japanese/Panel.test.tsx passed 9/9, including new copied response and bad spelling cases.
 Remaining requirements: JSON capture/import and orthography, offline furigana everywhere, prompt, compact editor, clipboard and automatic workflow, compressed video, card refinements, Brave/Anki validation and installation ZIP.
 Known failures: installed build rejected Japanese JSON; provenance of its escaping unknown. Authenticated AI and native Android validation outstanding.
-Resume from: jp/Study.ts parseStudy, jp/Panel.tsx apply and json-relay/content.js. Test the supplied structural whitespace evidence with existing ja-2 fixtures before broad UI changes.
+Resume from: json-relay/content.js response extraction / current-turn completion; then offline coverage and editor clipboard flow.
 Reuse completed work. Preserve English, Anki notes, settings, scheduling and media. Update this prompt and commit/push at each milestone. Do not publish a release. Communicate in Brazilian Portuguese.
