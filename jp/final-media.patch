@@ -1,0 +1,115 @@
+--- a/common/components/AnkiDialog.tsx
++++ b/common/components/AnkiDialog.tsx
+@@ -322,6 +322,7 @@
+     const scene=useScene(card.file?undefined:japaneseService,open,jpCapture,card.subtitleFileName??'scene.srt',
+         timestampInterval?.[0]??card.subtitle.start,timestampInterval?.[1]??card.subtitle.end);
+     const selectedImage=scene.media??image;
++    const selectedAudio=scene.media?.sceneVideo ? undefined : audioClip;
+     const buildExportParams = useCallback(
+         (mode: AnkiExportMode, noteId?: number): ExportParams => ({
+             text,
+@@ -329,7 +330,7 @@
+             track2,
+             track3,
+             definition,
+-            audioClip,
++            audioClip:selectedAudio,
+             image:selectedImage,
+             word,
+             source,
+@@ -340,7 +341,7 @@
+             mode,
+             noteId,
+         }),
+-        [text, track1, track2, track3, definition, audioClip, selectedImage, word, source, url, customFieldValues, tags, japanese, jpFields, jpCapture]
++        [text, track1, track2, track3, definition, selectedAudio, selectedImage, word, source, url, customFieldValues, tags, japanese, jpFields, jpCapture]
+     );
+ 
+     if (stateRef) {
+@@ -1012,7 +1013,7 @@
+                                             onConfirmTutorial={() => setTutorialStep(TutorialStep.configure)}
+                                         />
+                                     )}
+-                                    {image && !model.custom && model.key === 'image' && model.field.display && ((!japanese && settings.noteType !== cleanModelName) || showMediaDetails) && (
++                                    {!scene.media && image && !model.custom && model.key === 'image' && model.field.display && ((!japanese && settings.noteType !== cleanModelName) || showMediaDetails) && (
+                                         <ImageField
+                                             onViewImage={handleViewImage}
+                                             image={image}
+@@ -1020,9 +1021,9 @@
+                                             copyEnabled={!isFirefox}
+                                         />
+                                     )}
+-                                    {audioClip && !model.custom && model.key === 'audio' && model.field.display && (
++                                    {selectedAudio && !model.custom && model.key === 'audio' && model.field.display && (
+                                         <AudioField
+-                                            audioClip={audioClip}
++                                            audioClip={selectedAudio}
+                                             timestampIntervalSelectionNotApplied={
+                                                 timestampInterval?.[0] !== lastAppliedTimestampIntervalToAudio?.[0] ||
+                                                 timestampInterval?.[1] !== lastAppliedTimestampIntervalToAudio?.[1]
+@@ -1159,7 +1160,7 @@
+ 
+                     </form>
+                     {japanese && japaneseService ? <JapanesePanel captureKey={jpCapture} sentenceHost={sentenceHost} key={JSON.stringify([jpCapture,open])} sentence={text} initialTerm={word}
+-                        audioClip={audioClip} image={selectedImage} fileBacked={!!card.file} source={source} prefs={jpPrefs} save={saveJpPrefs} service={japaneseService} relay={jsonRelayRequest} onFields={setJpFields}/> : <AiDefinitionPanel
++                        audioClip={selectedAudio} image={selectedImage} fileBacked={!!card.file} source={source} prefs={jpPrefs} save={saveJpPrefs} service={japaneseService} relay={jsonRelayRequest} onFields={setJpFields}/> : <AiDefinitionPanel
+                         sharedLanguage={jpPrefs.definition}
+                         onLanguageChange={japaneseService ? definition=>saveJpPrefs({...jpPrefs,definition}) : undefined}
+                         sentence={text}
+--- a/common/anki/anki.ts
++++ b/common/anki/anki.ts
+@@ -524,6 +524,11 @@
+         ankiConnectUrl,
+         noteId,
+     }: ExportParams): Promise<any> {
++        if (image?.sceneVideo) {
++            audioClip=undefined;
++            if (!japaneseFields && !this.settingsProvider.imageField)
++                throw Error('Video requires an Image field mapping in the selected Anki model. Choose a field or use Image mode.');
++        }
+         if (japaneseFields) {
+             if(mode!=='default')throw Error('Use Export to verify Japanese card destinations.');
+             const action=async(name:string,params?:any)=>(await this._executeAction(name,params,ankiConnectUrl)).result;
+@@ -611,6 +616,9 @@
+             this._encodeMedia(exportableImage, image?.extension === 'webm' ? 'clip' : 'image'),
+         ]);
+ 
++        if(image?.sceneVideo && !encodedImage)throw Error('Could not encode the selected video. Retry or choose Image.');
++        if(image?.sceneVideo && isUpdate && this.settingsProvider.audioField && !fields[this.settingsProvider.audioField])
++            fields[this.settingsProvider.audioField]='';
+         if(this.settingsProvider.noteType===japaneseModel.modelName && ((audioClip&&!encodedAudio)||(image&&!encodedImage)))
+             throw Error('Could not encode the original scene media.');
+         if (encodedAudio) {
+@@ -819,7 +827,7 @@
+             // Only update image/audio fields for preceding cards.
+             const otherFields: { [key: string]: string } = {};
+             for (const fieldName of [this.settingsProvider.audioField, this.settingsProvider.imageField]) {
+-                if (fieldName && fields[fieldName]) otherFields[fieldName] = fields[fieldName];
++                if (fieldName && Object.prototype.hasOwnProperty.call(fields,fieldName)) otherFields[fieldName] = fields[fieldName];
+             }
+ 
+             if (Object.keys(otherFields).length === 0) continue;
+--- a/common/anki/anki.test.ts
++++ b/common/anki/anki.test.ts
+@@ -973,6 +973,21 @@
+         expect(fetcher.fetch).not.toHaveBeenCalled();
+     });
+ 
++    it('exports an explicitly recorded scene with its integrated audio and never encodes standalone audio',async()=>{
++        const audioClip=makeAudioClip({base64Error:Error('redundant audio encoding')});
++        const image=makeImage({sceneVideo:true,extension:'webm'});
++        const fetcher=new MockFetcher();
++        fetcher.fetch.mockResolvedValueOnce(ankiConnectResponse('scene.webm')).mockResolvedValueOnce(ankiConnectResponse(42));
++        await new Anki(testAnkiSettings,fetcher).export(makeExportArguments({image,audioClip}));
++        expect(audioClip.base64Reads).toBe(0);
++        expect(fetcher.fetch.mock.calls.map(([,r])=>r.action)).toEqual(['storeMediaFile','addNote']);
++        const note=(fetcher.fetch.mock.calls[1][1] as any).params.note;
++        expect(note.audio).toBeUndefined();
++        expect(note.fields[testAnkiSettings.imageField]).toContain('<video controls');
++        await expect(new Anki({...testAnkiSettings,imageField:''},fetcher).export(makeExportArguments({image,audioClip})))
++            .rejects.toThrow('Image field mapping');
++    });
++
+     it('exports a default note with a webm media fragment by storing it and appending video html', async () => {
+         const fetcher = new MockFetcher();
+         fetcher.fetch.mockResolvedValueOnce(ankiConnectResponse('stored-clip.webm'));

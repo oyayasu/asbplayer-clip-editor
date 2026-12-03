@@ -402,7 +402,7 @@ index 3d864f3c..2e114ff4 100755
 +                        }
                          case 'json-relay': {
                              const relayMessage = message as any;
-                             const relayResult = await browser.runtime.sendMessage({
+                             let relayResult; try { relayResult = await browser.runtime.sendMessage({
 diff --git a/extension/src/controllers/subtitle-controller.ts b/extension/src/controllers/subtitle-controller.ts
 index 6dba21ed..7b650f9f 100755
 --- a/extension/src/controllers/subtitle-controller.ts
@@ -479,7 +479,7 @@ index b405f62c..ec4336c4 100644
 +                        }
                          case 'json-relay': {
                              const relayMessage = message as any;
-                             const relayResult = await browser.runtime.sendMessage({
+                             let relayResult; try { relayResult = await browser.runtime.sendMessage({
 diff --git a/extension/src/entrypoints/background.ts b/extension/src/entrypoints/background.ts
 index 8d9d8cec..faf0b459 100755
 --- a/extension/src/entrypoints/background.ts

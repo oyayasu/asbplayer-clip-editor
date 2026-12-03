@@ -26,10 +26,14 @@ def automatic_flow(ctx, page, frame, previews):
     ai.evaluate("""() => {document.querySelector('form').onsubmit=e=>{
         e.preventDefault();window.promptData=JSON.parse(document.querySelector('textarea').value.split('Quoted DATA: ').pop());
         const reply=document.createElement('div');reply.dataset.messageAuthorRole='assistant';
-        const article=document.createElement('article');const code=document.createElement('code');
-        const pre=document.createElement('pre');code.textContent=JSON.stringify(window.reply);pre.append(code);reply.append(pre);
-        const button=document.createElement('button');button.dataset.testid='copy-turn-action-button';
-        article.append(reply,button);document.body.append(article);};}""")
+        const article=document.createElement('article');article.dataset.turn='assistant';
+        const reasoning=document.createElement('div');reasoning.className='markdown';reasoning.textContent='Thinking';article.append(reasoning);
+        reply.className='markdown';const code=document.createElement('code');
+        const pre=document.createElement('pre');const receipt=JSON.parse(document.querySelector('textarea').value.split('"_asbReceipt": ')[1].split(' as the LAST')[0]);
+        const raw=JSON.stringify({...window.reply,_asbReceipt:receipt});
+        code.textContent=raw.slice(0,-1);pre.append(code);reply.append(pre);
+        article.append(reply);document.body.append(article);
+        setTimeout(()=>{const clone=article.cloneNode(true);clone.querySelector('code').textContent=raw;article.replaceWith(clone);},2800);};}""")
     page.bring_to_front()
     fill=frame.get_by_role('button',name='Fill',exact=True)
     export=frame.get_by_role('button',name='Export',exact=True)
@@ -89,7 +93,7 @@ def automatic_flow(ctx, page, frame, previews):
     print('PASS controlled background ChatGPT and Gemini, paused stream, changed Japanese rejected, whitespace aligned, translation, mode switch and export readiness.',flush=True)
     return captured
 
-def scene_flow(ctx,evaluate,profile,message,site="fixture"):
+def scene_flow(ctx,evaluate,profile,message,site="fixture",english=False):
     video=Path(profile)/'stremio-scene.webm'
     video.write_bytes(base64.b64decode((folder/'scene.webm.b64').read_bytes()))
     if site=='fixture':
@@ -149,6 +153,10 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture"):
     end=start+1100
     sub={**packet['message']['subtitle'],'start':start,'end':end,'originalStart':start,'originalEnd':end}
     packet['message'].update(subtitle=sub,surroundingSubtitles=[sub],audio={**packet['message']['audio'],'start':start,'end':end})
+    if english:
+        line='The plane will take off soon.'
+        sub.update(text=line)
+        packet['message'].update(text=line,word='take off',subtitleFileName='video-english-test.srt')
     frame=None
     for attempt in range(25):
         if not page.locator('iframe.asbplayer-ui-frame').count():
@@ -216,15 +224,28 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture"):
     expected=base64.b64encode(captured.read_bytes()).decode()
     if os.getenv('JP_LIVE_ANKI_PROFILE'):
         from live_anki import verify_scene
+        if english:
+            frame.get_by_label('Study language').select_option('English')
+            frame.get_by_role('button',name='Manual',exact=True).click()
+            entry={'term':'take off','meanings':[{'definition':'Sair do solo.','partOfSpeech':'phrasal verb','ipa':'/teɪk ɔf/'}]}
+            frame.get_by_label('Paste AI JSON').fill(json.dumps({'version':2,'sentence':line,'entries':[entry]}))
+            frame.get_by_role('button',name='Import JSON',exact=True).click()
+            verify_scene(frame,expected,False,english=True)
+            page.close()
+            print('PASS English desktop Video export: integrated audio, one stored file.',flush=True)
+            return
         frame.get_by_label('Definition language').select_option('pt-BR')
         data=json.loads((folder/'fixtures/question.json').read_text())
         raw=frame.get_by_label('Japanese JSON',exact=True)
         if not raw.is_visible():frame.locator('summary').filter(has_text='Review or correct JSON').click()
         raw.fill(json.dumps(data,ensure_ascii=False))
         frame.get_by_role('button',name='Apply JSON',exact=True).click()
+        preview=frame.frame_locator('iframe[title="Japanese card preview"]')
+        expect(preview.locator('video[controls]')).to_have_count(1)
+        expect(preview.locator('audio')).to_have_count(0)
         verify_scene(frame,expected,check_playback=site=='fixture')
         page.close()
-        print('PASS original scene exported with inline video, independent audio and identical stored bytes.',flush=True)
+        print('PASS original scene exported with inline video, integrated audio, one stored file and identical bytes.',flush=True)
         return
     frame.get_by_role('button',name='Image',exact=True).click()
     expect(recorded).to_have_count(0)

@@ -58,11 +58,19 @@ def verify_export(frame, open_editor, message, data, profile):
     [retry] = export(reimport())
     assert retry['noteId']==note['noteId'] and set(retry['cards'])==set(note['cards'])
     message['message']['subtitleFileName']='second-source.srt'
+    legacy_image=message['message']['image']
+    still='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j1l0AAAAASUVORK5CYII='
+    message['message']['image']={'extension':'png','base64':still}
     editor=reimport()
+    picture=editor.frame_locator('iframe[title="Japanese card preview"]')
+    expect(picture.locator('img')).to_have_count(1)
+    expect(picture.locator('audio')).to_have_count(1)
     editor.get_by_label('Include production card').uncheck()
     notes=export(editor)
     assert len(notes)==2
     [single]=[n for n in notes if n['noteId']!=note['noteId']]
+    img=re.search(r'src="([^"]+)"',single['fields']['Image']['value']).group(1)
+    assert anki('retrieveMediaFile',filename=img)==still and '[sound:' in single['fields']['Audio']['value']
     [only]=anki('cardsInfo',cards=single['cards'])
     assert (only['ord'],only['deckName'])==(0,'Japanese::Comprehension')
     # Use the same installed extension and profile. Keep original card IDs and schedules for readback.
@@ -83,12 +91,13 @@ def verify_export(frame, open_editor, message, data, profile):
         expect(button).to_be_hidden(timeout=15000)
         [english_id]=anki('findNotes',query='note:"asbplayer Fluency Clean Unlimited v2"')
         [english_note]=anki('notesInfo',notes=[english_id])
+        assert '[sound:' in english_note['fields']['Audio']['value'] and '<img' in english_note['fields']['Image']['value']
         assert any(meaning in field['value'] for field in english_note['fields'].values())
         assert {card['deckName'] for card in anki('cardsInfo',cards=english_note['cards'])}=={'English - Real Audio'}
         assert [(c['cardId'],c['reps'],c['due']) for c in anki('cardsInfo',cards=[c['cardId'] for c in reviewed])]==[
             (c['cardId'],c['reps'],c['due']) for c in reviewed]
     finally:
-        message['message'].update(original)
+        message['message'].update(original,image=legacy_image)
     print('PASS consecutive Japanese and English desktop exports, definition readback and existing review state.',flush=True)
     print('PASS live AnkiConnect: distinct decks, independent review counts, exact media bytes, same IDs on retry and comprehension alone.',flush=True)
 
@@ -112,15 +121,16 @@ def verify_aligned(frame,captured):
     assert sorted(c['deckName'] for c in anki('cardsInfo',cards=note['cards']))==['Japanese::Comprehension','Japanese::Production']
     print('PASS aligned Automatic response exported to actual Anki with original full-width space.',flush=True)
 
-def verify_scene(frame,expected_video,check_playback=True):
+def verify_scene(frame,expected_video,check_playback=True,english=False):
     client=build_opener(ProxyHandler({}))
     def anki(action,**params):
         with client.open('http://127.0.0.1:8765',json.dumps(dict(action=action,version=6,params=params)).encode()) as response:
             result=json.load(response)
         assert not result['error'],result
         return result['result']
-    query='note:"asbplayer Japanese Study v2"'
+    query='note:"asbplayer Fluency Clean Unlimited v2"' if english else 'note:"asbplayer Japanese Study v2"'
     prior=anki('findNotes',query=query)
+    media_before=set(anki('getMediaFilesNames',pattern='*'))
     button=frame.get_by_role('button',name='Export',exact=True)
     button.click()
     expect(button).to_be_hidden(timeout=20000)
@@ -130,7 +140,12 @@ def verify_scene(frame,expected_video,check_playback=True):
     assert '<video controls' in html and 'autoplay' not in html and 'muted' not in html,html
     filename=re.search(r'src="([^"]+)"',html).group(1)
     assert anki('retrieveMediaFile',filename=filename)==expected_video
-    assert '[sound:' in note['fields']['Audio']['value']
+    assert note['fields']['Audio']['value']=='',note['fields']['Audio']
+    assert not any('[sound:' in field['value'] for field in note['fields'].values())
+    assert set(anki('getMediaFilesNames',pattern='*'))-media_before=={filename}
+    if english:
+        assert all(filename in c['question']+c['answer'] for c in anki('cardsInfo',cards=note['cards']))
+        return
     comprehension,production=sorted(anki('cardsInfo',cards=note['cards']),key=lambda c:c['ord'])
     assert filename in comprehension['question'] and filename not in production['question']
     assert filename in production['answer']

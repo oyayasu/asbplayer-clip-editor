@@ -300,4 +300,5 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     if os.getenv('JP_LIVE_STREMIO'):
         for mode in ('direct','deployed'):
             scene_flow(ctx,evaluate,profile,msg,site=mode)
+    if os.getenv('JP_LIVE_ANKI_PROFILE'):scene_flow(ctx,evaluate,profile,msg,english=True)
     ctx.close()
