@@ -91,9 +91,25 @@ function responseText(node) {
   if (blocks?.length === 1) return blocks[0].textContent.trim();
   return String(node?.innerText || node?.textContent || '').trim();
 }
+const turnSelector='section[data-turn],article,model-response,[data-testid^="conversation-turn-"],[data-message-author-role="assistant"]';
+function turnOf(node) {
+  // Prefer the conversation turn: the copy action often lives beside the message body.
+  return node.closest('section[data-turn],article,model-response,[data-testid^="conversation-turn-"]') ||
+      node.closest(turnSelector) || node;
+}
 function responses(config) {
-  const found=nodesFor(config,'reply');
-  return {nodes:found.nodes.filter(node=>responseText(node)),selector:found.selector};
+  const turns=new Map();
+  for (const selector of config.reply) {
+    for (const node of document.querySelectorAll(selector)) {
+      const turn=turnOf(node);
+      if (!turns.has(turn)) turns.set(turn,node);
+    }
+  }
+  return turns;
+}
+function messageId(node) {
+  return node.closest('[data-message-id]')?.dataset.messageId ||
+    turnOf(node).querySelector('[data-message-id]')?.dataset.messageId || turnOf(node).id;
 }
 function chooseInput(config) { return nodesFor(config,'input').nodes.at(-1) || null; }
 function chooseSend(config,input) {
@@ -112,7 +128,7 @@ function isBusy(config) {
   return nodesFor(config,'stop').nodes.some(el=>!el.disabled&&el.getAttribute('aria-disabled')!=='true');
 }
 function isComplete(config,node) {
-  const turn=node.closest('section[data-turn],article,model-response,[data-testid^="conversation-turn-"]') || node;
+  const turn=turnOf(node);
   return config.complete.some(selector=>Array.from(turn.querySelectorAll(selector)).some(usable));
 }
 function fieldText(el) {
@@ -151,17 +167,16 @@ function fill(el,message){
   el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:null}));
 }
 
-async function perform(prompt) {
+async function perform(prompt,requestId) {
   if(active)throw Error('This AI tab is already processing a request.');
   active=true;
   const config=profile();
   try {
+    if(isBusy(config))throw Error('Wait for the current AI response to finish before using Fill.');
     const before=responses(config);
-    const baselineNodes=new Set(before.nodes);
-    
-    const previousTexts=new Set(before.nodes.map(responseText));
-    const previousIds=new Set(before.nodes.map(n=>n.closest('[data-message-id]')?.dataset.messageId).filter(Boolean));
-
+    const baselineNodes=new Set(before.keys());
+    const previousTexts=new Set(Array.from(before.values(),responseText).filter(Boolean));
+    const previousIds=new Set(Array.from(before.values(),messageId).filter(Boolean));
     const input=chooseInput(config);
     fill(input,prompt);
     await sleep(500);
@@ -175,29 +190,29 @@ async function perform(prompt) {
     if(button.disabled||button.getAttribute('aria-disabled')==='true')throw Error('The AI site did not enable its send button.');
 
     button.click();
+    if(requestId)void chrome.runtime.sendMessage({action:'ASB_RELAY_SENT',requestId}).catch(()=>{});
     const started=Date.now(),until=started+180000;
-    let latest='',lastChange=Date.now(),firstSeen=0,saw=false,sawStreaming=false;
+    let latest='',lastChange=Date.now(),saw=false,streamingTurn;
 
     while(Date.now()<until){
       await sleep(550);
       const current=responses(config);
-      const fresh=current.nodes.filter(node=>!baselineNodes.has(node));
-      const node=fresh.at(-1);
-      const value=responseText(node);
-      const streaming=isBusy(config);
-      if(streaming)sawStreaming=true;
-      if(!node && Date.now()-started>14000 && fieldText(input).trim()===String(prompt).trim())
-        throw Error('The prompt is still in the AI input; automatic send did not complete.');
-      if (!node || previousIds.has(node.closest('[data-message-id]')?.dataset.messageId) ||
-          (previousTexts.has(value) && current.nodes.length<=before.nodes.length)) continue;
-      if(value){
-        saw=true;
-        if(!firstSeen)firstSeen=Date.now();
-        if(value!==latest){latest=value;lastChange=Date.now();}
-        const stable=Date.now()-lastChange>=5000 && Date.now()-firstSeen>=5000;
-        if(stable && !streaming && (isComplete(config,node)||sawStreaming)) return latest;
+      const fresh=Array.from(current).filter(([turn,node])=>!baselineNodes.has(turn) &&
+        !previousIds.has(messageId(node)) && usable(node));
+      if(fresh.length>1)throw Error('Multiple new assistant turns appeared. Paste the intended response.');
+      const [turn,node]=fresh[0]||[];
+      if(node){
+        const value=responseText(node);
+        // A provider can remount the previous message while appending a turn.
+        if(value && !(previousTexts.has(value) && current.size<=before.size)){
+          saw=true;
+          const streaming=isBusy(config);
+          if(streaming)streamingTurn=turn;
+          if(value!==latest){latest=value;lastChange=Date.now();}
+          if(!streaming && Date.now()-lastChange>=2000 &&
+              (isComplete(config,node)||streamingTurn===turn))return latest;
+        }
       }
-
       if(!saw && Date.now()-started>14000 && fieldText(input).trim()===String(prompt).trim())
         throw Error('The prompt is still in the AI input; automatic send did not complete.');
     }
@@ -209,7 +224,7 @@ chrome.runtime.onMessage.addListener((message,_sender,reply)=>{
   if(message?.namespace!=='asb-json-relay')return;
   if(message.action==='PING'){reply({ok:true,provider:profile().id});return;}
   if(message.action==='RUN'){
-    perform(String(message.prompt||'')).then(response=>reply({ok:true,response})).catch(error=>reply({ok:false,error:String(error?.message||error)}));
+    perform(String(message.prompt||''),message.requestId).then(response=>reply({ok:true,response})).catch(error=>reply({ok:false,error:String(error?.message||error)}));
     return true;
   }
 });

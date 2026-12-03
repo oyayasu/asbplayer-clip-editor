@@ -42,7 +42,7 @@
  
                      </form>
 -                    {japanese && japaneseService ? <JapanesePanel key={JSON.stringify([jpCapture,open])} sentence={text} initialTerm={word}
-+                    {japanese && japaneseService ? <JapanesePanel sentenceHost={sentenceHost} key={JSON.stringify([jpCapture,open])} sentence={text} initialTerm={word}
++                    {japanese && japaneseService ? <JapanesePanel captureKey={jpCapture} sentenceHost={sentenceHost} key={JSON.stringify([jpCapture,open])} sentence={text} initialTerm={word}
                          audioClip={audioClip} image={selectedImage} fileBacked={!!card.file} source={source} prefs={jpPrefs} save={saveJpPrefs} service={japaneseService} relay={jsonRelayRequest} onFields={setJpFields}/> : <AiDefinitionPanel
                          sharedLanguage={jpPrefs.definition}
                          onLanguageChange={japaneseService ? definition=>saveJpPrefs({...jpPrefs,definition}) : undefined}

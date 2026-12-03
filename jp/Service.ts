@@ -1,4 +1,5 @@
 import { hiragana, preferences, type Token } from '@project/common/components/japanese/Readings';
+import {relaySent} from '../json-relay-background';
 import kuromoji from './kuromoji.js';
 
 type Morph = {surface_form:string; reading?:string};
@@ -15,6 +16,7 @@ export function initJapanese() {
     browser.runtime.onMessage.addListener((msg:any,_sender:any,respond:(value:any)=>void)=>{
         if(msg?.action!=='ASB_JAPANESE')return false;
         (async()=>{
+            if(msg.op==='relay-status')return {sent:relaySent(msg.requestId)};
             if(msg.op==='prefs') return {prefs:preferences((await browser.storage.local.get('japaneseStudy')).japaneseStudy as any)};
             if(msg.op==='save') {
                 const prefs=preferences(msg.prefs);

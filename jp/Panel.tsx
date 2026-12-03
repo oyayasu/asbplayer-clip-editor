@@ -1,9 +1,10 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Box,Button,Checkbox,FormControlLabel,IconButton,Stack,TextField,Typography} from '@mui/material';
-import {contextualTerm,corrected,notation,renderReading,type Token,type Preferences} from './Readings';
+import {contextualTerm,corrected,notation,parseNotation,renderReading,type Token,type Preferences} from './Readings';
 import {blank,contract,exercise,type Identity,type Study} from './Contract';
 import {importStudy,focusTerms,parseStudy,prompt} from './Study';
 import {japaneseModel,noteFields,preview,decks} from './Cards';
+import {v4 as uuid} from 'uuid';
 import {createPortal} from 'react-dom';
 import {Annotated,useReadings} from './Offline';
 import {Choice} from './Controls';
@@ -13,13 +14,24 @@ import type {MediaFragment} from '@project/common';
 import {escapeHtml} from './Readings';
 export type Service=(message:any)=>Promise<any>;
 type MediaProps={audioClip?:AudioClip;image?:MediaFragment;fileBacked?:boolean;source?:string};
-type Props=MediaProps & {sentenceHost?:HTMLElement|null; sentence:string;initialTerm:string;prefs:Preferences;save:(p:Preferences)=>void;service:Service;
-    relay?:(v:{provider:string;prompt:string})=>Promise<{ok:boolean;response?:string;error?:string}>;
+type Props=MediaProps & {captureKey?:string; sentenceHost?:HTMLElement|null; sentence:string;initialTerm:string;prefs:Preferences;save:(p:Preferences)=>void;service:Service;
+    relay?:(v:{provider:string;prompt:string;requestId?:string})=>Promise<{ok:boolean;response?:string;error?:string}>;
     onFields:(fields:Record<string,string>|null)=>void};
 function saved(k:string,d:string){try{return localStorage.getItem(k)||d;}catch{return d;}}
 function persist(k:string,v:string){try{localStorage.setItem(k,v);}catch{/* private browsing */}}
 export default function Panel(props:Props){
     const {sentence,initialTerm,prefs,save}=props;
+    // Store a correction only for the same scene and verbatim sentence.
+    const readingKey=JSON.stringify(['asb-japanese-reading',props.captureKey,sentence]);
+    const [edited,setEdited]=useState<{key:string;value:string}>();
+    const manual=edited?.key===readingKey?edited.value:(props.captureKey?saved(readingKey,''):'');
+    function correctReading(value:string){
+        setEdited({key:readingKey,value});
+        try{
+            parseNotation(sentence,value);
+            if(props.captureKey)persist(readingKey,value);
+        }catch{/* Keep incomplete edits visible without overwriting the saved correction. */}
+    }
     const [focus,setFocus]=useState([initialTerm]);
     const [activeFocus,setActiveFocus]=useState(-1);
     const terms=useMemo(()=>focusTerms(focus.join('\n')),[focus]);
@@ -39,7 +51,7 @@ export default function Panel(props:Props){
     return <Box sx={theme=>({display:'grid',gap:1,my:1,'& .MuiButton-outlinedPrimary,& .MuiButton-textPrimary':{color:theme.palette.mode==='dark'?'#f48fb1':'#9c2857'},'& .MuiButton-containedPrimary':{backgroundColor:theme.palette.mode==='dark'?'#f48fb1':'#9c2857',color:theme.palette.mode==='dark'?'#222':'#fff'}})}>
         <Stack spacing={1}>
             {focus.map((v,i)=><Stack key={i} direction="row" alignItems="center">
-                {v && activeFocus!==i ? <Button type="button" aria-label={'Edit focus '+(i+1)} sx={{textTransform:'none',justifyContent:'start',flex:1}} onClick={()=>setActiveFocus(i)}><Annotated text={v} prefs={prefs} service={props.service}/></Button> :
+                {v && activeFocus!==i ? <Button type="button" aria-label={'Edit focus '+(i+1)} sx={{textTransform:'none',justifyContent:'start',flex:1}} onClick={()=>setActiveFocus(i)}><Annotated context={sentence} correction={manual} text={v} prefs={prefs} service={props.service}/></Button> :
                 <TextField onFocus={()=>setActiveFocus(i)} onBlur={()=>setActiveFocus(-1)} autoFocus={activeFocus===i} label={i===0?'Focus (optional)':'Additional focus '+(i+1)} size="small" fullWidth value={v}
                     helperText={i===0?'Leave empty to study the entire sentence.':undefined}
                     onChange={e=>{invalidate();setFocus(focus.map((old,j)=>i===j?e.target.value:old));}}/>}
@@ -56,14 +68,14 @@ export default function Panel(props:Props){
                 onChange={v=>{setProvider(v);persist('asb-json-relay-provider',v);}}/>}
         </Stack>
         {notice && <small role="status">{notice}</small>}
-        <Analysis key={JSON.stringify(identity)} {...props} id={identity} mode={mode} provider={provider} applied={()=>setNotice('')}/>
+        <Analysis key={JSON.stringify(identity)} {...props} manual={manual} correctReading={correctReading} id={identity} mode={mode} provider={provider} applied={()=>setNotice('')}/>
     </Box>;
 }
-function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...media}:Props&{id:Identity;mode:string;provider:string;applied:()=>void}){
+function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,manual,correctReading,...media}:Props&{id:Identity;mode:string;provider:string;applied:()=>void;manual:string;correctReading:(v:string)=>void}){
     const [draft,setDraft]=useState<Study>(()=>({...blank(contract),...id,chunks:[{text:id.sentence,role:'other',gloss:''}],
         focusNotes:id.focusTerms.map(term=>({term,sourceForm:'',explanation:'',reading:''}))}));
     const [local,setLocal]=useState<Token[][]>([]);
-    const [production,include]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+    const [production,include]=useState(false),[phase,setPhase]=useState(''),[error,setError]=useState('');
     const [raw,setRaw]=useState(''),[showPrompt,show]=useState(false),[dirty,setDirty]=useState(false),[editingRaw,setEditingRaw]=useState(false);
     const [face,setFace]=useState(0),[back,setBack]=useState(false);
     const rawEditor=useRef<HTMLDetailsElement>(null);
@@ -89,11 +101,11 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...medi
     const result=useMemo(()=>{
         try{
             if(production&&!draft.production)throw Error('production: enter an exercise or turn off production.');
-            const clean=parseStudy(JSON.stringify({...draft,production:production?draft.production:null}),id);
+            const clean=parseStudy(JSON.stringify({...draft,reading:manual||draft.reading,production:production?draft.production:null}),id);
             if(!clean.reading&&!local.length)throw Error('reading: waiting for offline readings or a manual correction.');
             return {fields:noteFields(clean,prefs,production,local[0],local.slice(1),readings),error:''};
         }catch(e){return {fields:null,error:(e as Error).message};}
-    },[id,draft,prefs,production,local,readings]);
+    },[id,draft,prefs,production,local,readings,manual]);
     useLayoutEffect(()=>{onFields(editingRaw?null:result.fields);},[onFields,result,editingRaw]);
     async function apply(input:string,comprehensionOnly=false){
         const current=revision.current;
@@ -106,27 +118,36 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...medi
     }
     const modelPrompt=useMemo(()=>prompt(id),[id]);
     async function fill(){
-        if(busy)return;const requestedRevision=revision.current;setBusy(true);setError('');
+        if(phase)return;
+        const requestedRevision=revision.current, requestId=uuid();
+        let waiting=true;
+        setPhase('Sending prompt…');setError('');
+        const poll=window.setInterval(async()=>{
+            try{
+                const status=await service({op:'relay-status',requestId});
+                if(status?.sent&&waiting&&active.current&&revision.current===requestedRevision)setPhase('Generating response…');
+            }catch{/* The response channel is authoritative. */}
+        },1000);
         try{if(!relay)throw Error('Automatic mode requires the extension editor.');
-            const r=await relay({provider,prompt:modelPrompt});if(!active.current)return;
+            const r=await relay({provider,prompt:modelPrompt,requestId});waiting=false;if(!active.current)return;
             if(revision.current!==requestedRevision)return;
-            if(!r.ok)throw Error(r.error||'Relay failed');setRaw(r.response||'');setEditingRaw(true);apply(r.response||'');
-        }catch(e){if(active.current&&requestedRevision===revision.current)setError((e as Error).message);}finally{if(active.current)setBusy(false);}
+            if(!r.ok)throw Error(r.error||'Relay failed');setPhase('Validating response…');setRaw(r.response||'');setEditingRaw(true);await apply(r.response||'');
+        }catch(e){if(active.current&&requestedRevision===revision.current)setError((e as Error).message);}finally{waiting=false;window.clearInterval(poll);if(active.current)setPhase('');}
     }
     function editor(k:'register'|'whenToUse'|'chunks'|'focusNotes'|'patterns'|'examples'|'details'){
         return <Fields key={k} name={k} shape={contract.fields[k]} value={draft[k]} change={v=>edit(k,v)}/>;
     }
-    let ruby='';try{ruby=renderReading(corrected(id.sentence,draft.reading,local[0]||[]),prefs);}catch{/* Field path is shown by validation. */}
+    let ruby='';try{ruby=renderReading(corrected(id.sentence,manual||draft.reading,local[0]||[]),prefs);}catch{/* Field path is shown by validation. */}
     const fields=result.fields; const idx=production?face:0;
     const template=japaneseModel.cardTemplates[idx][back?'Back':'Front'];
     const sentenceReading=<>
         <div lang="ja" style={{fontSize:'1.4em',whiteSpace:'pre-wrap'}} dangerouslySetInnerHTML={{__html:ruby||escapeHtml(id.sentence)}}/>
-        <details><summary>Correct sentence reading</summary><TextField fullWidth size="small" label="Sentence furigana" value={draft.reading||notation(local[0]||[])} onChange={e=>edit('reading',e.target.value)}/></details>
+        <details><summary>Correct sentence reading</summary><TextField fullWidth size="small" label="Sentence furigana" value={manual||draft.reading||notation(local[0]||[])} onChange={e=>{++revision.current;correctReading(e.target.value);setDirty(true);}}/></details>
     </>;
     return <Box sx={{display:'grid',gap:1.3,'& fieldset':{minWidth:0,mb:1},'& .jp-label':{display:'grid',my:1},'& textarea':{maxWidth:'100%'}}}>
         {media.sentenceHost && createPortal(sentenceReading,media.sentenceHost)}
         <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
-        {mode==='automatic'?<Button size="small" variant="contained" disabled={busy||!id.sentence.trim()} onClick={fill}>{busy?'Waiting for response…':'Fill'}</Button>:<>
+        {mode==='automatic'?<Button size="small" variant="contained" disabled={!!phase||!id.sentence.trim()} onClick={fill}>{phase||'Fill'}</Button>:<>
             <Button size="small" variant="outlined" disabled={!id.sentence.trim()} onClick={async()=>{try{await navigator.clipboard.writeText(modelPrompt);}catch{show(true);}}}>Copy prompt</Button>
             <Button size="small" variant="outlined" onClick={async()=>{
                 const current=++revision.current;
@@ -141,17 +162,18 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...medi
             }}>Paste JSON</Button></>}
         </Stack>
         {showPrompt&&<TextField multiline value={modelPrompt} label="Copy this prompt"/>}
+        {error&&<Typography variant="body2" color="error" role="alert">{error}</Typography>}
+        {(error.startsWith('production.')||error.startsWith('production:'))&&editingRaw&&<Button onClick={()=>void apply(raw,true)}>Import comprehension only</Button>}
         <details ref={rawEditor}><summary>Review or correct JSON</summary>
             <TextField fullWidth multiline maxRows={9} label="Japanese JSON" value={raw} onPaste={e=>{
                     const input=e.clipboardData.getData('text/plain');
                     if(!input)return;
                     e.preventDefault();++revision.current;setRaw(input);setEditingRaw(true);
-                    try{apply(input);}catch(err){setError((err as Error).message);}
+                    void apply(input);
                 }}
                 onChange={e=>{++revision.current;setRaw(e.target.value);setEditingRaw(true);setError('');}}/>
-            <Button onClick={()=>{try{apply(raw);}catch(e){setError((e as Error).message);}}}>Apply JSON</Button>
-            {(error.startsWith('production.')||error.startsWith('production:'))&&editingRaw&&<Button onClick={()=>{try{apply(raw,true);}catch(e){setError((e as Error).message);}}}>Import comprehension only</Button>}
-            {editingRaw&&<Button onClick={()=>{setEditingRaw(false);setError('');setRaw('');}}>Discard JSON edits</Button>}
+            <Button onClick={()=>void apply(raw)}>Apply JSON</Button>
+            {editingRaw&&<Button onClick={()=>{++revision.current;setEditingRaw(false);setError('');setRaw('');}}>Discard JSON edits</Button>}
         </details>
         <TextField size="small" label="Translation" value={draft.translation} onChange={e=>edit('translation',e.target.value)}/>
         <Box component="details" sx={{border:1,borderColor:'divider',borderRadius:1,p:1.5}}><summary>Comprehension · Edit</summary>
@@ -162,7 +184,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...medi
         <FormControlLabel label="Include production card" control={<Checkbox checked={production} onChange={e=>{++revision.current;include(e.target.checked);if(e.target.checked&&!draft.production)edit('production',blank(exercise));}}/>}/>
         {(draft.productionReason||fields&&!draft.production)&&<small>{draft.productionReason||'This analysis includes comprehension only.'}</small>}
         {production&&<details><summary>Production · Edit</summary><Fields name="Production" shape={exercise} value={draft.production} change={v=>edit('production',v)}/></details>}
-        {(error||editingRaw||dirty&&result.error)&&<small role="alert">{error||(editingRaw?'Apply or discard the JSON edits before exporting.':result.error)}</small>}
+        {!error&&(editingRaw||dirty&&result.error)&&<small role="alert">{(editingRaw?'Apply or discard the JSON edits before exporting.':result.error)}</small>}
         {fields&&!editingRaw?<Typography variant="body2" role="status">Analysis ready · {production?'2 cards':'1 card'} → {decks[1]}{production?' + '+decks[2]:''}</Typography>:
             !dirty&&!error&&!editingRaw&&<Typography variant="body2">Fill or import an analysis to enable Export.</Typography>}
         {fields&&!editingRaw&&<section><Choice label="Card preview" value={String(idx)} options={production?[['0','Comprehension'],['1','Production']]:[['0','Comprehension']]} onChange={v=>setFace(Number(v))}/>

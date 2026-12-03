@@ -6,8 +6,15 @@ const HOSTS: Record<string,string[]> = {
 function matchHost(url: string | undefined, provider: string): boolean {
  try {const h=new URL(url||'').hostname;return (HOSTS[provider]||[]).some(d=>h===d||h.endsWith('.'+d));}catch{return false;}
 }
+const requests=new Map<string,{tabId:number;sent:boolean}>();
+export function relaySent(id:string){ return requests.get(id)?.sent===true; }
 export function initJsonRelay(): void {
- browser.runtime.onMessage.addListener((msg: any, _sender: any, respond: (value: any)=>void) => {
+ browser.runtime.onMessage.addListener((msg: any, sender: any, respond: (value: any)=>void) => {
+  if(msg?.action==='ASB_RELAY_SENT'){
+   const state=requests.get(msg.requestId);
+   if(state && sender.tab?.id===state.tabId)state.sent=true;
+   return false;
+  }
   if(msg?.action!=='ASB_JSON_RELAY_RUN')return false;
   (async()=>{
    const provider=String(msg.provider||'chatgpt');
@@ -23,7 +30,11 @@ export function initJsonRelay(): void {
    }else{
      await browser.tabs.executeScript(tabId,{file:'/json-relay/content.js'});
    }
-   const result=await browser.tabs.sendMessage(tabId,{namespace:'asb-json-relay',action:'RUN',prompt});
+   const requestId=typeof msg.requestId==='string'?msg.requestId:undefined;
+   if(requestId)requests.set(requestId,{tabId,sent:false});
+   let result;
+   try{result=await browser.tabs.sendMessage(tabId,{namespace:'asb-json-relay',action:'RUN',prompt,requestId});}
+   finally{if(requestId)requests.delete(requestId);}
    if(!result?.ok)throw Error(result?.error||'A captura falhou.');
    return {ok:true,response:result.response};
   })().then(respond).catch(e=>respond({ok:false,error:String(e.message||e)}));

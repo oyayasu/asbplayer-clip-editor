@@ -37,8 +37,37 @@ def automatic_flow(ctx, page, frame, previews):
     expect(frame.get_by_role('alert').filter(has_text='sentence differs')).to_be_visible(timeout=35000)
     expect(export).to_be_disabled()
     if previews: page.screenshot(path=previews/'editor-rejected.png')
-    ai.evaluate('(data)=>window.reply=data',sample)
+    # Simulate a second provider, an old completed turn and a paused stream.
+    # The partial object is syntactically valid and matches the capture identity.
+    ai.close()
+    frame.get_by_label('AI tab').select_option('gemini')
+    ai=ctx.new_page()
+    ai.route('https://gemini.google.com/**',lambda r:r.fulfill(content_type='text/html',body=
+        '<rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea>'
+        '<button aria-label="Send message">Send</button>'
+        '<model-response><message-content>old answer</message-content>'
+        '<button aria-label="Copy response"></button></model-response>'))
+    ai.goto('https://gemini.google.com/')
+    ai.evaluate("""data=>{
+        document.querySelector('button').onclick=()=>{
+            const input=document.querySelector('.ql-editor');
+            window.promptData=JSON.parse(input.innerText.split('Quoted DATA: ').pop());
+            const turn=document.createElement('model-response');
+            turn.innerHTML='<message-content><pre><code></code></pre></message-content>';
+            const code=turn.querySelector('code');
+            code.textContent=JSON.stringify({...data,translation:'still streaming'});
+            document.body.append(turn);
+            setTimeout(()=>{
+                code.textContent=JSON.stringify(data);
+                const done=document.createElement('button');
+                done.setAttribute('aria-label','Copy response');
+                turn.append(done);
+            },4200);
+        };
+    }""",sample)
+    page.bring_to_front()
     fill.click()
+    expect(frame.get_by_role('button',name='Generating response…')).to_be_visible(timeout=10000)
     expect(frame.get_by_role('textbox',name='Translation',exact=True)).to_have_value(sample['translation'],timeout=35000)
     assert ai.evaluate('window.promptData.sentence')==captured
     expect(export).to_be_enabled()
@@ -48,7 +77,7 @@ def automatic_flow(ctx, page, frame, previews):
     frame.get_by_role('button',name='Manual',exact=True).click()
     expect(export).to_be_enabled()
     ai.close()
-    print('PASS automatic background fixture, changed Japanese rejected, whitespace aligned, translation, mode switch and export readiness.',flush=True)
+    print('PASS controlled background ChatGPT and Gemini, paused stream, changed Japanese rejected, whitespace aligned, translation, mode switch and export readiness.',flush=True)
     return captured
 
 def scene_flow(ctx,evaluate,profile,message,site="fixture"):

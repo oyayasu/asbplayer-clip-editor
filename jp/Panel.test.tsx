@@ -31,7 +31,7 @@ test('manual and relay apply the same whole-sentence data and discard late repli
     };
     const last = () => onFields.mock.calls.at(-1)?.[0];
     try {
-        await act(async () => root.render(<Panel {...identity} initialTerm="" prefs={defaults}
+        await act(async () => root.render(<Panel {...identity} sentenceHost={host} initialTerm="" prefs={defaults}
             save={jest.fn()} service={service} relay={relay} onFields={onFields}/>));
         Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=>raw}});
         await act(async () => button('Paste JSON').click());
@@ -40,9 +40,16 @@ test('manual and relay apply the same whole-sentence data and discard late repli
         await act(async () => button('Automatic').click());
         expect(last()).toEqual(manual);
         await act(async () => button('Fill').click());
-        expect(relay).toHaveBeenCalledWith({provider:'chatgpt',prompt:prompt(identity)});
+        expect(relay).toHaveBeenCalledWith({provider:'chatgpt',prompt:prompt(identity),requestId:expect.any(String)});
         await act(async () => finish({ok:true,response:raw}));
         expect(last()).toEqual(manual);
+
+        const reading='どうしてそんな 事[じ]を 聞[き]くの？';
+        await type('Sentence furigana',reading);
+        expect(last().Reading).toBe(reading);
+        await act(async()=>button('Fill').click());
+        await act(async()=>finish({ok:true,response:raw}));
+        expect(last().Reading).toBe(reading);
 
         await act(async () => button('Fill').click());
         await type('Focus (optional)','聞く');

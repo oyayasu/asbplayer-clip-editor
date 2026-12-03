@@ -102,7 +102,7 @@ fs.copyFileSync('JsonRelayBackground.ts',path.join(root,'extension/src/services/
 {
  const f='common/components/AnkiDialog.tsx';
  let s=read(f);
- s=replace(s,'    inTutorial?: boolean;\n}','    inTutorial?: boolean;\n    jsonRelayRequest?: (input: { provider: string; prompt: string }) => Promise<{ ok: boolean; response?: string; error?: string }>;\n}','Anki dialog relay prop');
+ s=replace(s,'    inTutorial?: boolean;\n}','    inTutorial?: boolean;\n    jsonRelayRequest?: (input: { provider: string; prompt: string; requestId?: string }) => Promise<{ ok: boolean; response?: string; error?: string }>;\n}','Anki dialog relay prop');
  s=replace(s,'    inTutorial,\n}: AnkiDialogProps) => {','    inTutorial,\n    jsonRelayRequest,\n}: AnkiDialogProps) => {','Anki dialog relay destructuring');
  s=replace(s,'                    <AiDefinitionPanel\n                        sentence={text}','                    <AiDefinitionPanel\n                        sentence={text}\n                        request={jsonRelayRequest}','pass relay request to panel');
  write(f,s);
@@ -113,9 +113,9 @@ fs.copyFileSync('JsonRelayBackground.ts',path.join(root,'extension/src/services/
  const anchor="    const showAnkiDialogQuickSelectFtue = !isMobile && ftueHasSeenAnkiDialogQuickSelect === false;";
  const callback=[
  "    const jsonRelayRequest = useCallback(",
- "        async ({ provider, prompt }: { provider: string; prompt: string }) => {",
+ "        async ({ provider, prompt, requestId }: { provider: string; prompt: string; requestId?: string }) => {",
  "            return bridge.sendMessageFromServerAndExpectResponse(",
- "                { command: 'json-relay', messageId: uuidv4(), provider, prompt } as any,",
+ "                { command: 'json-relay', messageId: uuidv4(), provider, prompt, requestId } as any,",
  "                190_000",
  "            );",
  "        },",
@@ -135,7 +135,7 @@ for (const f of ['extension/src/controllers/anki-ui-controller.ts','extension/sr
  "                            const relayMessage = message as any;",
  "                            const relayResult = await browser.runtime.sendMessage({",
  "                                action: 'ASB_JSON_RELAY_RUN',",
- "                                provider: relayMessage.provider,",
+ "                                provider: relayMessage.provider, requestId: relayMessage.requestId,",
  "                                prompt: relayMessage.prompt,",
  "                            });",
  "                            client.sendMessage({ ...relayResult, messageId: relayMessage.messageId });",
