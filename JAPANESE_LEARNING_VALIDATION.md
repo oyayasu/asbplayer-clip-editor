@@ -1,4 +1,42 @@
-# Japanese Learning v2 installation and validation
+# Japanese learning build validation
+
+## Download and install the December 3 development build
+
+| Browser | Tested commit | Installation ZIP | SHA-256 |
+| --- | --- | --- | --- |
+| Brave and Chromium | [bb78115](https://github.com/oyayasu/asbplayer-clip-editor/commit/bb781150fd0c008358b77607b7bad2c78b066d9b) | [Download](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47022675606/artifacts/15678858772) | `e37453725524c0c607524799131e5ec7bf7fb8255158e86ae1786cee91919646` |
+| Firefox | [d08d55a](https://github.com/oyayasu/asbplayer-clip-editor/commit/d08d55a633d01164a211a11102804add9beff209) | [Download](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47022681865/artifacts/15678848508) | `1b19f62660dbd5d783de062b6b507a2910c8a3bf486bbc6719e72a3c91ebb6a8` |
+
+For Brave, extract the ZIP, open `brave://extensions`, enable Developer mode and choose **Load unpacked**. Select the folder containing `manifest.json`. To update an existing unpacked installation while keeping its identity, keep its existing directory and use **Reload** after replacing its files. Firefox users can temporarily load the extracted manifest through `about:debugging#/runtime/this-firefox`. These are unsigned development packages. GitHub Actions keeps the ZIPs for 14 days. Both packages passed digest and ZIP integrity checks.
+
+The final packages include the later preview styling update. It highlights usage and the expandable teaching headings in pink in the extension. The desktop Anki note templates keep their existing styling. Both browser pipelines ran again on these commits. The separate deployed-site and English desktop checks below used the immediately preceding build, which differs only in preview CSS.
+
+## Import and export
+
+A synthetic reproduction used `話しただけで　胸んモヤモヤが消えたぜ` with an ideographic space. The previous parser rejected the response as soon as the space was omitted. The original user's JSON was unavailable, so its exact difference is unknown.
+
+With the new build, replacing 胸ん with 胸の produces an error identifying the field and offset. The response stays available for correction. Retrying with the original characters and an omitted space fills Translation, opens the card preview and enables Export. The note read back from desktop Anki contained the captured full-width space. Changing the AI mode preserved the valid analysis. Unit tests also covered tabs, multiple spaces, line breaks, reading alignment, punctuation and stale focus.
+
+## Workflow evidence
+
+| Check | Observed result |
+| --- | --- |
+| Both build pipelines | 104 Jest tests passed per browser across study, React editor, Anki and settings. The existing overlay, dictionary, English JSON and relay checks, TypeScript compilation and packaging passed. [Chromium and Brave run](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47022675606) · [Firefox run](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47022681865) |
+| Installed editors | Chromium, Brave and Firefox exercised Manual import, automatic Fill using a controlled background provider tab, rejection and retry, preview, localized disclosures and the production toggle. The offline dictionary and video subtitle overlay also ran with the packaged extension. |
+| Actual desktop Anki | Brave and Firefox exported through AnkiConnect into disposable Anki 26.09.4 profiles. Readback verified translation, media bytes, and individual card IDs in Japanese::Comprehension and Japanese::Production. Retrying kept the same IDs. Reviewing one card left the other card's review count unchanged. Omitting production created a single card. |
+| English | A fresh Firefox profile imported an English JSON v2 entry for “take off” with a Portuguese definition and IPA. Export created an actual note in the managed English model and English - Real Audio deck. Settings tests also exercised custom mappings and both legacy English models. |
+| Stremio Web | The installed Firefox build opened the deployed Stremio Web application. Only the media URL for the same-origin test movie was fulfilled locally. For a 1.10-second selection the recorder produced VP8 and Opus with last packet timestamps of 1.128 and 1.159 seconds. Anki returned the exact recorded bytes, inline controls and a separate audio field. The production front hid the scene. Brave independently exercised the same recording and export on a fixture player, with last packet timestamps of 1.088 and 1.160 seconds. |
+| Real remote stream | On the deployed Stremio player, the public Sintel trailer played from another origin without recording permission. Firefox originally raised a MediaRecorder SecurityError. The finished build explained the restriction, disabled Video and selected Image. A separate Firefox recorder check cancelled mid-clip, restored the prior playback state, rejected an out-of-range interval and successfully recorded the next request. |
+
+The new Japanese samples cover the colloquial relief sentence and 勝手に決めないでよ。. The latter uses the intact request 決めないで, varies the action in its examples, and asks the learner to handle an unseen situation about sharing personal information. The regression fixtures exercise the resulting content and renderer. Live authenticated ChatGPT and Gemini generation, subjective teaching quality across arbitrary subtitles, physical AnkiDroid playback and arbitrary Stremio add-ons remain unverified. A protected, cross-origin or unsupported player can still offer Image only. Video capture currently requires a seekable video with accessible audio, a selection of up to two minutes, and an encoded file of at most 24 MiB. Limits produce an error instead of truncating the selection.
+
+[Comprehension before](docs/japanese-study/comprehension-before.png) · [Comprehension after](docs/japanese-study/comprehension-after.png) · [Rejected response](docs/japanese-study/editor-rejected.png) · [Successful retry](docs/japanese-study/editor-ready.png)
+
+## Repeating the checks
+
+The linked workflows install the pinned upstream, apply the overlay, compile each extension and run the packaged browser checks. The Brave job starts a disposable desktop Anki profile. Set `JP_LIVE_ANKI_PROFILE` only to the exact name of a new, empty test profile. Set `JP_PREVIEWS` to a directory to save the card faces and editor states. Optionally set `JP_LIVE_STREMIO=1` to exercise the deployed site with the public trailer and controlled same-origin clip. This check requires network access and a browser that trusts the test environment's HTTPS certificates.
+
+## Earlier Japanese Learning v2 build
 
 The Chromium/Brave and Firefox packages below were built from the two automatic branches against upstream asbplayer `2ccb722a88776958788b6b049a9e90bc675c0504`. The archives include all 12 offline Japanese dictionary files. GitHub Actions retains these downloads for 14 days.
 
