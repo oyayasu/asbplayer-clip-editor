@@ -14,7 +14,9 @@ folder=Path(__file__).parent
 def automatic_flow(ctx, page, frame, previews):
     sample=json.loads((folder/'fixtures/relief.json').read_text())
     captured=sample['sentence'].replace('で胸','で　胸')
+    frame.get_by_role('button',name='Edit sentence',exact=True).click()
     frame.get_by_label('Sentence',exact=True).fill(captured)
+    frame.get_by_role('button',name='Done editing',exact=True).click()
     frame.get_by_role('button',name='Automatic',exact=True).click()
     ai=ctx.new_page()
     ai.route('https://chatgpt.com/**',lambda r:r.fulfill(content_type='text/html',body=
@@ -23,7 +25,10 @@ def automatic_flow(ctx, page, frame, previews):
     ai.evaluate("""() => {document.querySelector('form').onsubmit=e=>{
         e.preventDefault();window.promptData=JSON.parse(document.querySelector('textarea').value.split('Quoted DATA: ').pop());
         const reply=document.createElement('div');reply.dataset.messageAuthorRole='assistant';
-        reply.textContent=JSON.stringify(window.reply);document.body.append(reply);};}""")
+        const article=document.createElement('article');const code=document.createElement('code');
+        const pre=document.createElement('pre');code.textContent=JSON.stringify(window.reply);pre.append(code);reply.append(pre);
+        const button=document.createElement('button');button.dataset.testid='copy-turn-action-button';
+        article.append(reply,button);document.body.append(article);};}""")
     page.bring_to_front()
     fill=frame.get_by_role('button',name='Fill',exact=True)
     export=frame.get_by_role('button',name='Export',exact=True)
@@ -132,7 +137,7 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture"):
         frame.get_by_label('Definition language').select_option('pt-BR')
         data=json.loads((folder/'fixtures/question.json').read_text())
         raw=frame.get_by_label('Japanese JSON',exact=True)
-        if not raw.is_visible():frame.locator('summary').filter(has_text='Import or edit Japanese JSON').click()
+        if not raw.is_visible():frame.locator('summary').filter(has_text='Review or correct JSON').click()
         raw.fill(json.dumps(data,ensure_ascii=False))
         frame.get_by_role('button',name='Apply JSON',exact=True).click()
         verify_scene(frame,expected)

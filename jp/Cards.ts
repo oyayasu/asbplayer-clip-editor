@@ -17,8 +17,9 @@ export const japaneseModel={
 };
 const pt:Record<string,string>={question:'pergunta',entity:'entidade',particle:'partícula',action:'ação',ending:'final',connector:'conector',modifier:'modificador',other:'trecho',
     everyday:'cotidiano',casual:'casual',very_casual:'muito casual',polite:'polido',formal:'formal',literary:'literário',slang:'gíria',vulgar:'vulgar',aggressive:'agressivo',hostile:'hostil',theatrical:'teatral',archaic:'arcaico',regional:'regional'};
-export function noteFields(s:Study,pref:Preferences,include:boolean,tokens:Token[]=[],focusTokens:Token[][]=[]) {
+export function noteFields(s:Study,pref:Preferences,include:boolean,tokens:Token[]=[],focusTokens:Token[][]=[],readings=new Map<string,Token[]>()) {
     const p=preferences(pref);
+    const annotated=(text:string)=>renderReading(readings.get(text)||[{text}],p);
     const br=s.definitionLanguage==='pt-BR';
     const label=(k:string)=>br?pt[k]:k.replace(/_/g,' ');
     const reveal=(raw:string,read:string,local:Token[]=[])=>{
@@ -67,22 +68,22 @@ export function noteFields(s:Study,pref:Preferences,include:boolean,tokens:Token
         return renderReading(tokens,p);
     }
     function example(x:Study['examples'][number],production=false,structure=false) {
-        const reading=x.reading?parseNotation(x.ja,x.reading):[{text:x.ja}];
+        const reading=corrected(x.ja,x.reading,readings.get(x.ja)||[]);
         return box('example',ja(structure?controlled(x.ja,reading):renderReading(reading,production?{...p,mode:'off'}:p))+
-            (production?reveal(x.ja,x.reading):'')+box('context',h(x.translation))+box('secondary',h(x.note)));
+            (production?reveal(x.ja,x.reading,reading):'')+box('context',h(x.translation))+box('secondary',annotated(x.note)));
     }
-    const patterns=s.patterns.map(x=>box('jp-section',box('parts',x.parts.map(v=>'<span class="part '+v.role+(v.slot?' slot':'')+'" style="color:'+color[v.role]+'">'+(v.slot?'[':'')+h(v.text)+(v.slot?']':'')+'</span>').join(' + '))+box('context',h(x.meaning)))).join('');
+    const patterns=s.patterns.map(x=>box('jp-section',box('parts',x.parts.map(v=>'<span class="part '+v.role+(v.slot?' slot':'')+'" style="color:'+color[v.role]+'">'+(v.slot?'[':'')+annotated(v.text)+(v.slot?']':'')+'</span>').join(' + '))+box('context',annotated(x.meaning)))).join('');
     const prod=include?s.production:null;
     function answer(x:NonNullable<Study['production']>['answer']){
         return box('register',label(x.register)+(x.attitude?' · '+h(x.attitude):''))+example(x,true);
     }
     return {Original:h(s.sentence),Reading:h(s.reading||notation(line)),ReadingReveal:reveal(s.sentence,s.reading,line),
-        Translation:h(s.translation),Usage:box('secondary',h(s.register))+box('jp-section',s.whenToUse?'<b>'+(br?'Quando usar':'When to use')+'</b> · '+h(s.whenToUse):''),
+        Translation:h(s.translation),Usage:box('secondary',h(s.register))+box('jp-section',s.whenToUse?'<b>'+(br?'Quando usar':'When to use')+'</b> · '+annotated(s.whenToUse):''),
         Breakdown:box('chunks',breakdown),Patterns:details(br?'Aprender a estrutura':'Learn the structure',patterns+s.examples.map(x=>example(x,false,true)).join('')),Examples:'',
-        Details:details(br?'Aprofundamento e nuances':'Deeper understanding and nuances',s.focusNotes.map((f,i)=>details(f.term,ja(renderReading(corrected(f.term,f.reading,focusTokens[i]||[]),p))+box('context',h(f.sourceForm))+h(f.explanation))).join('')+
-            s.details.map(d=>details([d.target,d.title].filter(Boolean).join(' · '),h(d.explanation)+d.items.map(x=>example(x)).join(''))).join('')),
+        Details:details(br?'Aprofundamento e nuances':'Deeper understanding and nuances',s.focusNotes.map((f,i)=>details(f.term,ja(renderReading(corrected(f.term,f.reading,focusTokens[i]||[]),p))+box('context',h(f.sourceForm))+annotated(f.explanation))).join('')+
+            s.details.map(d=>details([d.target,d.title].filter(Boolean).join(' · '),annotated(d.explanation)+d.items.map(x=>example(x)).join(''))).join('')),
         ProductionCue:prod?h(prod.cue):'',ProductionSituation:prod?h(prod.situation)+' · '+label(prod.requestedRegister):'',
-        ProductionHint:prod?details(br?'Pista':'Hint',ja(h(prod.target))):'',ProductionAnswer:prod?answer(prod.answer):'',
+        ProductionHint:prod?details(br?'Pista':'Hint',ja(annotated(prod.target))):'',ProductionAnswer:prod?answer(prod.answer):'',
         ProductionVariants:prod?Array.from(new Set(prod.variants.map(v=>v.register))).map(register=>
             box('jp-section',box('register',label(register))+prod.variants.filter(v=>v.register===register)
                 .map(v=>box('secondary',h(v.attitude))+example(v,true)).join(''))).join(''):'',OriginalScene:prod?(br?'Cena original':'Original scene'):'',

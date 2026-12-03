@@ -1,0 +1,57 @@
+--- a/common/components/AnkiDialog.tsx
++++ b/common/components/AnkiDialog.tsx
+@@ -1,3 +1,4 @@
++import {Annotated} from './japanese/Offline';
+ import {useScene} from './japanese/Scene';
+ import {Choice} from './japanese/Controls';
+ import { asbInfo } from '@project/common/util/log';
+@@ -304,6 +305,8 @@
+         }).catch(error => setJpError(String(error.message || error)));
+     };
+     const japanese=!!japaneseService && jpPrefs.study==='Japanese';
++    const [sentenceHost,setSentenceHost]=useState<HTMLDivElement|null>(null);
++    const [editingSentence,setEditingSentence]=useState(false);
+     const jpCapture=captureId(JSON.stringify([card.subtitleFileName,sourceUrl(card.url),card.subtitle.originalStart,
+         card.subtitle.originalEnd,card.subtitle.text]));
+     const scene=useScene(card.file?undefined:japaneseService,open,jpCapture,card.subtitleFileName??'scene.srt',
+@@ -938,7 +941,12 @@
+                             return (
+                                 <React.Fragment key={key}>
+                                     {!model.custom && model.key === 'sentence' && (japanese || model.field.display) && (
+-                                        japanese || settings.noteType === cleanModelName ? (
++                                        japanese ? <div>
++                                            <Typography variant="caption">{t('ankiDialog.sentence')}</Typography>
++                                            <div hidden={editingSentence} ref={setSentenceHost}/>
++                                            {editingSentence && <SentenceField text={text} label={t('ankiDialog.sentence')} width={width} onChangeText={handleSentenceTextChange} selectedSubtitles={selectedSubtitles}/>}
++                                            <Button type="button" size="small" onClick={()=>setEditingSentence(v=>!v)}>{editingSentence?'Done editing':'Edit sentence'}</Button>
++                                        </div> : settings.noteType === cleanModelName ? (
+                                             <SentenceField
+                                                 text={text}
+                                                 label={t('ankiDialog.sentence')}
+@@ -1106,7 +1114,7 @@
+                             </Alert>
+                         )}
+                         {settings.noteType === cleanModelName && timestampInterval && timestampBoundaryInterval && timestampMarks && (
+-                            <ClipSelectionPanel
++                            <ClipSelectionPanel renderSubtitle={japanese && japaneseService ? line=><Annotated text={line} prefs={jpPrefs} service={japaneseService}/> : undefined}
+                                 interval={timestampInterval}
+                                 boundary={timestampBoundaryInterval}
+                                 subtitles={card.surroundingSubtitles}
+@@ -1139,7 +1147,7 @@
+                         />
+ 
+                     </form>
+-                    {japanese && japaneseService ? <JapanesePanel key={JSON.stringify([jpCapture,open])} sentence={text} initialTerm={word}
++                    {japanese && japaneseService ? <JapanesePanel sentenceHost={sentenceHost} key={JSON.stringify([jpCapture,open])} sentence={text} initialTerm={word}
+                         audioClip={audioClip} image={selectedImage} fileBacked={!!card.file} source={source} prefs={jpPrefs} save={saveJpPrefs} service={japaneseService} relay={jsonRelayRequest} onFields={setJpFields}/> : <AiDefinitionPanel
+                         sharedLanguage={jpPrefs.definition}
+                         onLanguageChange={japaneseService ? definition=>saveJpPrefs({...jpPrefs,definition}) : undefined}
+@@ -1188,7 +1196,7 @@
+                     )}
+                 </DialogContent>
+                 {settings.noteType !== cleanModelName && timestampInterval && timestampBoundaryInterval && timestampMarks && (
+-                    <ClipSelectionPanel
++                    <ClipSelectionPanel renderSubtitle={japanese && japaneseService ? line=><Annotated text={line} prefs={jpPrefs} service={japaneseService}/> : undefined}
+                         interval={timestampInterval}
+                         boundary={timestampBoundaryInterval}
+                         subtitles={card.surroundingSubtitles}

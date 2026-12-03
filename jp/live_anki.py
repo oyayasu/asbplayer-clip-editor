@@ -31,7 +31,7 @@ def verify_export(frame, open_editor, message, data, profile):
         editor = open_editor()
         raw = editor.get_by_label('Japanese JSON', exact=True)
         if not raw.is_visible():
-            editor.locator('summary').filter(has_text='Import or edit Japanese JSON').click()
+            editor.locator('summary').filter(has_text='Review or correct JSON').click()
         raw.fill(json.dumps(data, ensure_ascii=False))
         editor.get_by_role('button', name='Apply JSON', exact=True).click()
         return editor

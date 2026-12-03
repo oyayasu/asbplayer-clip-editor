@@ -4,6 +4,8 @@ import {contextualTerm,corrected,notation,renderReading,type Token,type Preferen
 import {blank,contract,exercise,type Identity,type Study} from './Contract';
 import {focusTerms,parseStudy,prompt} from './Study';
 import {japaneseModel,noteFields,preview,decks} from './Cards';
+import {createPortal} from 'react-dom';
+import {useReadings} from './Offline';
 import {Choice} from './Controls';
 import {Fields} from './Fields';
 import type {AudioClip} from '@project/common/audio-clip';
@@ -11,7 +13,7 @@ import type {MediaFragment} from '@project/common';
 import {escapeHtml} from './Readings';
 export type Service=(message:any)=>Promise<any>;
 type MediaProps={audioClip?:AudioClip;image?:MediaFragment;fileBacked?:boolean;source?:string};
-type Props=MediaProps & {sentence:string;initialTerm:string;prefs:Preferences;save:(p:Preferences)=>void;service:Service;
+type Props=MediaProps & {sentenceHost?:HTMLElement|null; sentence:string;initialTerm:string;prefs:Preferences;save:(p:Preferences)=>void;service:Service;
     relay?:(v:{provider:string;prompt:string})=>Promise<{ok:boolean;response?:string;error?:string}>;
     onFields:(fields:Record<string,string>|null)=>void};
 function saved(k:string,d:string){try{return localStorage.getItem(k)||d;}catch{return d;}}
@@ -62,6 +64,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...medi
     const [production,include]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
     const [raw,setRaw]=useState(''),[showPrompt,show]=useState(false),[dirty,setDirty]=useState(false),[editingRaw,setEditingRaw]=useState(false);
     const [face,setFace]=useState(0),[back,setBack]=useState(false);
+    const rawEditor=useRef<HTMLDetailsElement>(null);
     const active=useRef(true);
     const revision=useRef(0);
     useLayoutEffect(()=>{active.current=true;return()=>{active.current=false;onFields(null);};},[onFields]);
@@ -74,19 +77,26 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...medi
         }).catch(e=>{if(live)setError(String(e.message||e));});return()=>{live=false;};
     },[id,service]);
     function edit<K extends keyof Study>(key:K,value:Study[K]){++revision.current;setDraft(d=>({...d,[key]:value}));setDirty(true);setError('');}
+    const japaneseStrings:string[]=[];
+    function collect(value:unknown){
+        if(typeof value==='string')japaneseStrings.push(value);
+        else if(value && typeof value==='object')Object.values(value).forEach(collect);
+    }
+    collect(draft);
+    const readings=useReadings(japaneseStrings,service);
     const result=useMemo(()=>{
         try{
             if(production&&!draft.production)throw Error('production: enter an exercise or turn off production.');
             const clean=parseStudy(JSON.stringify({...draft,production:production?draft.production:null}),id);
             if(!clean.reading&&!local.length)throw Error('reading: waiting for offline readings or a manual correction.');
-            return {fields:noteFields(clean,prefs,production,local[0],local.slice(1)),error:''};
+            return {fields:noteFields(clean,prefs,production,local[0],local.slice(1),readings),error:''};
         }catch(e){return {fields:null,error:(e as Error).message};}
-    },[id,draft,prefs,production,local]);
+    },[id,draft,prefs,production,local,readings]);
     useLayoutEffect(()=>{onFields(editingRaw?null:result.fields);},[onFields,result,editingRaw]);
     function apply(input:string,comprehensionOnly=false){
         const s=parseStudy(input,id,comprehensionOnly);
         ++revision.current;
-        setDraft(s);include(!!s.production);setEditingRaw(false);setRaw('');setDirty(true);setError('');applied();
+        setDraft(s);include(!!s.production);setEditingRaw(false);setRaw(input);setDirty(true);setError('');applied();
     }
     const modelPrompt=useMemo(()=>prompt(id),[id]);
     async function fill(){
@@ -103,17 +113,38 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,...medi
     let ruby='';try{ruby=renderReading(corrected(id.sentence,draft.reading,local[0]||[]),prefs);}catch{/* Field path is shown by validation. */}
     const fields=result.fields; const idx=production?face:0;
     const template=japaneseModel.cardTemplates[idx][back?'Back':'Front'];
-    return <Box sx={{display:'grid',gap:1.3,'& fieldset':{minWidth:0,mb:1},'& .jp-label':{display:'grid',my:1},'& textarea':{maxWidth:'100%'}}}>
-        <div lang="ja" style={{fontSize:'1.4em',whiteSpace:'pre-wrap'}} dangerouslySetInnerHTML={{__html:ruby}}/>
+    const sentenceReading=<>
+        <div lang="ja" style={{fontSize:'1.4em',whiteSpace:'pre-wrap'}} dangerouslySetInnerHTML={{__html:ruby||escapeHtml(id.sentence)}}/>
         <details><summary>Correct sentence reading</summary><TextField fullWidth size="small" label="Sentence furigana" value={draft.reading||notation(local[0]||[])} onChange={e=>edit('reading',e.target.value)}/></details>
+    </>;
+    return <Box sx={{display:'grid',gap:1.3,'& fieldset':{minWidth:0,mb:1},'& .jp-label':{display:'grid',my:1},'& textarea':{maxWidth:'100%'}}}>
+        {media.sentenceHost && createPortal(sentenceReading,media.sentenceHost)}
         {draft.focusNotes.map((f,i)=><div key={f.term}><span lang="ja" dangerouslySetInnerHTML={{__html:renderReading(local[i+1]||[{text:f.term}],prefs)}}/></div>)}
-        {mode==='automatic'?<Button variant="contained" disabled={busy||!id.sentence.trim()} onClick={fill}>{busy?'Waiting…':'Fill'}</Button>:
-            <Button disabled={!id.sentence.trim()} onClick={async()=>{try{await navigator.clipboard.writeText(modelPrompt);}catch{show(true);}}}>Copy prompt</Button>}
+        <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
+        {mode==='automatic'?<Button size="small" variant="contained" disabled={busy||!id.sentence.trim()} onClick={fill}>{busy?'Waiting for response…':'Fill'}</Button>:<>
+            <Button size="small" variant="outlined" disabled={!id.sentence.trim()} onClick={async()=>{try{await navigator.clipboard.writeText(modelPrompt);}catch{show(true);}}}>Copy prompt</Button>
+            <Button size="small" variant="outlined" onClick={async()=>{
+                const current=++revision.current;
+                let input='';
+                try{input=await navigator.clipboard.readText();}catch{/* Direct paste below. */}
+                if(!active.current||revision.current!==current)return;
+                if(input){setRaw(input);setEditingRaw(true);try{apply(input);return;}catch(e){setError((e as Error).message);}}
+                if(rawEditor.current){
+                    rawEditor.current.open=true;
+                    rawEditor.current.querySelector('textarea')?.focus();
+                }
+            }}>Paste JSON</Button></>}
+        </Stack>
         {showPrompt&&<TextField multiline value={modelPrompt} label="Copy this prompt"/>}
-        <details><summary>Import or edit Japanese JSON</summary>
-            <TextField fullWidth multiline maxRows={9} label="Japanese JSON" value={editingRaw?raw:dirty?JSON.stringify(draft,null,2):raw}
+        <details ref={rawEditor}><summary>Review or correct JSON</summary>
+            <TextField fullWidth multiline maxRows={9} label="Japanese JSON" value={raw} onPaste={e=>{
+                    const input=e.clipboardData.getData('text/plain');
+                    if(!input)return;
+                    e.preventDefault();++revision.current;setRaw(input);setEditingRaw(true);
+                    try{apply(input);}catch(err){setError((err as Error).message);}
+                }}
                 onChange={e=>{++revision.current;setRaw(e.target.value);setEditingRaw(true);setError('');}}/>
-            <Button onClick={()=>{try{apply(editingRaw?raw:JSON.stringify(draft));}catch(e){setError((e as Error).message);}}}>Apply JSON</Button>
+            <Button onClick={()=>{try{apply(raw);}catch(e){setError((e as Error).message);}}}>Apply JSON</Button>
             {(error.startsWith('production.')||error.startsWith('production:'))&&editingRaw&&<Button onClick={()=>{try{apply(raw,true);}catch(e){setError((e as Error).message);}}}>Import comprehension only</Button>}
             {editingRaw&&<Button onClick={()=>{setEditingRaw(false);setError('');setRaw('');}}>Discard JSON edits</Button>}
         </details>

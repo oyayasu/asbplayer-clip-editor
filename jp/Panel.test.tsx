@@ -33,8 +33,8 @@ test('manual and relay apply the same whole-sentence data and discard late repli
     try {
         await act(async () => root.render(<Panel {...identity} initialTerm="" prefs={defaults}
             save={jest.fn()} service={service} relay={relay} onFields={onFields}/>));
-        await type('Japanese JSON', raw);
-        await act(async () => button('Apply JSON').click());
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=>raw}});
+        await act(async () => button('Paste JSON').click());
         const manual=last();
         expect(manual.ProductionCue).toBe(question.production.cue);
         await act(async () => button('Automatic').click());

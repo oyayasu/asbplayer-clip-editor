@@ -15,6 +15,7 @@ import type { SubtitleModel } from '@project/common';
 import { useTranslation } from 'react-i18next';
 
 type Props = {
+    renderSubtitle?:(text:string)=>React.ReactNode;
     interval: number[];
     boundary: number[];
     subtitles: SubtitleModel[];
@@ -47,7 +48,7 @@ const parse = (value: string): number | undefined => {
 
 const clamp = (number: number, lower: number, upper: number) => Math.max(lower, Math.min(upper, number));
 
-export default function ClipSelectionPanel({ interval, boundary, subtitles, onChange, onReset, onZoomIn, onZoomOut, onApplyToText, applyDisabled }: Props) {
+export default function ClipSelectionPanel({ renderSubtitle, interval, boundary, subtitles, onChange, onReset, onZoomIn, onZoomOut, onApplyToText, applyDisabled }: Props) {
     const { i18n } = useTranslation();
     const pt = i18n.language.toLowerCase().startsWith('pt');
     const labels = pt
@@ -117,7 +118,7 @@ export default function ClipSelectionPanel({ interval, boundary, subtitles, onCh
     );
 
     return (
-        <Box sx={{ mx: 2, mb: 1, px: 2.5, py: 2, bgcolor: 'action.hover', border: '1px solid', borderColor: 'divider', borderRadius: 2.5, maxHeight: '46vh', overflowY: 'auto', flexShrink: 0 }}>
+        <Box sx={{ mx: 2, mb: 1, px: 2.5, py: 2, bgcolor: 'action.hover', border: '1px solid', borderColor: 'divider', borderRadius: 2.5, maxHeight: renderSubtitle ? undefined : '46vh', overflowY: renderSubtitle ? undefined : 'auto', flexShrink: 0 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <ContentCutIcon fontSize="small" color="primary"/>
@@ -133,6 +134,8 @@ export default function ClipSelectionPanel({ interval, boundary, subtitles, onCh
                     <Tooltip title={labels.apply}><span><IconButton size="small" color="primary" disabled={applyDisabled} onClick={onApplyToText}><DoneIcon/></IconButton></span></Tooltip>
                 </Box>
             </Box>
+            <Box component={renderSubtitle?'details':'div'}>
+                {renderSubtitle && <summary>{format(interval[0])} — {format(interval[1])} · {labels.near}</summary>}
             <Box sx={{ px: 2, pt: 3.5, pb: 1.5 }}>
                 <Slider value={interval} min={boundary[0]} max={boundary[1]} step={1} marks={ticks}
                     disableSwap valueLabelDisplay="auto" valueLabelFormat={format}
@@ -172,11 +175,12 @@ export default function ClipSelectionPanel({ interval, boundary, subtitles, onCh
                                 else onChange([from, to]);
                             }}
                             sx={{ flex: '0 0 182px', minWidth: 182, minHeight: 86, p: 1.2, textAlign: 'left', color: 'text.primary', bgcolor: included ? 'action.selected' : 'background.paper', border: '1px solid', borderColor: included ? 'primary.main' : 'divider', borderRadius: 2, cursor: 'pointer', fontFamily: 'inherit', '&:hover': { borderColor: 'primary.main' } }}>
-                            <Typography variant="body2" sx={{ fontWeight: included ? 600 : 400, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{subtitle.text.trim()}</Typography>
+                            <Typography variant="body2" sx={{ fontWeight: included ? 600 : 400, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{renderSubtitle ? renderSubtitle(subtitle.text) : subtitle.text.trim()}</Typography>
                             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5, fontVariantNumeric: 'tabular-nums' }}>{format(subtitle.start)} — {format(subtitle.end)}</Typography>
                         </Box>
                     );
                 })}
+            </Box>
             </Box>
         </Box>
     );

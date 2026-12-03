@@ -50,7 +50,7 @@ const PROFILES = {
       'model-response .response-content','model-response .model-response-text','model-response'
     ],
     stop: ['button[aria-label*="Stop response" i]','button[aria-label*="Stop" i]','button[aria-label*="Interromper" i]'],
-    complete: []
+    complete: ['button[aria-label*="copy response" i]', 'button[aria-label*="copiar resposta" i]', 'copy-button button']
   }
 };
 const GENERIC = {
@@ -87,7 +87,9 @@ function nodesFor(config, field, visibleOnly=true) {
   return {nodes:[],selector:''};
 }
 function responseText(node) {
-  return String(node?.innerText || node?.textContent || '').replace(/\u00a0/g,' ').trim();
+  const blocks = node?.querySelectorAll('pre code');
+  if (blocks?.length === 1) return blocks[0].textContent.trim();
+  return String(node?.innerText || node?.textContent || '').trim();
 }
 function responses(config) {
   const found=nodesFor(config,'reply');
@@ -109,7 +111,10 @@ function chooseSend(config,input) {
 function isBusy(config) {
   return nodesFor(config,'stop').nodes.some(el=>!el.disabled&&el.getAttribute('aria-disabled')!=='true');
 }
-function isComplete(config) { return nodesFor(config,'complete').nodes.length>0; }
+function isComplete(config,node) {
+  const turn=node.closest('section[data-turn],article,model-response,[data-testid^="conversation-turn-"]') || node;
+  return config.complete.some(selector=>Array.from(turn.querySelectorAll(selector)).some(usable));
+}
 function fieldText(el) {
   if(el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement)return el.value;
   return String(el?.innerText || el?.textContent || '').replace(/\u00a0/g,' ');
@@ -153,8 +158,9 @@ async function perform(prompt) {
   try {
     const before=responses(config);
     const baselineNodes=new Set(before.nodes);
-    const baselineLast=before.nodes.at(-1) || null;
-    const baselineText=responseText(baselineLast);
+    
+    const previousTexts=new Set(before.nodes.map(responseText));
+    const previousIds=new Set(before.nodes.map(n=>n.closest('[data-message-id]')?.dataset.messageId).filter(Boolean));
 
     const input=chooseInput(config);
     fill(input,prompt);
@@ -170,28 +176,26 @@ async function perform(prompt) {
 
     button.click();
     const started=Date.now(),until=started+180000;
-    let latest='',lastChange=Date.now(),firstSeen=0,saw=false;
+    let latest='',lastChange=Date.now(),firstSeen=0,saw=false,sawStreaming=false;
 
     while(Date.now()<until){
       await sleep(550);
       const current=responses(config);
       const fresh=current.nodes.filter(node=>!baselineNodes.has(node));
-      let node=fresh.at(-1) || null;
-
-      if(!node){
-        const last=current.nodes.at(-1) || null;
-        const lastText=responseText(last);
-        if(last && current.nodes.length>before.nodes.length) node=last;
-        else if(last && last===baselineLast && lastText && lastText!==baselineText) node=last;
-      }
-
+      const node=fresh.at(-1);
       const value=responseText(node);
+      const streaming=isBusy(config);
+      if(streaming)sawStreaming=true;
+      if(!node && Date.now()-started>14000 && fieldText(input).trim()===String(prompt).trim())
+        throw Error('The prompt is still in the AI input; automatic send did not complete.');
+      if (!node || previousIds.has(node.closest('[data-message-id]')?.dataset.messageId) ||
+          (previousTexts.has(value) && current.nodes.length<=before.nodes.length)) continue;
       if(value){
         saw=true;
         if(!firstSeen)firstSeen=Date.now();
         if(value!==latest){latest=value;lastChange=Date.now();}
         const stable=Date.now()-lastChange>=5000 && Date.now()-firstSeen>=5000;
-        if(stable && (isComplete(config)||!isBusy(config))) return latest;
+        if(stable && !streaming && (isComplete(config,node)||sawStreaming)) return latest;
       }
 
       if(!saw && Date.now()-started>14000 && fieldText(input).trim()===String(prompt).trim())
