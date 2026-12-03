@@ -28,7 +28,7 @@ test('hidden-tab style remount, nested response blocks, no completion controls a
         turn.innerHTML='<div data-message-author-role="assistant"><div class="markdown">Reasoning</div><div class="markdown"><pre><code></code></pre></div></div>';
         turn.querySelector('code')!.textContent=complete.slice(0,-1);
         document.body.append(turn);
-        setTimeout(()=>{const copy=turn.cloneNode(true) as HTMLElement;copy.querySelector('code')!.textContent=complete;turn.replaceWith(copy);},6500);
+        setTimeout(()=>{const copy=turn.cloneNode(true) as HTMLElement;copy.querySelector('code')!.textContent=complete;copy.append(copy.querySelector('pre')!.parentElement!.cloneNode(true));turn.replaceWith(copy);},6500);
     };
     expect(run('RUN',id).pending).toBe(true);
     await jest.advanceTimersByTimeAsync(5000);
@@ -89,4 +89,16 @@ test('lost start acknowledgement and a restarted background worker recover the s
     expect(ticket.response).toBe('original result');
     expect((await worker()({action:'ASB_RELAY_RESULT',provider:'chatgpt',tabId:19,requestId:'request-123'})).response).toBe('original result');
     expect(sendMessage.mock.calls.map(([,m])=>m.action)).toEqual(['RUN','STATUS','STATUS']);
+});
+
+test('unrecognized assistant markup can deliver only a complete object carrying this exact request receipt',async()=>{
+    const run=provider(),id='markup-changed';
+    document.querySelector('form')!.onsubmit=e=>{
+        e.preventDefault();const main=document.createElement('main');
+        main.innerHTML='<pre>{"prior":true,"_asbReceipt":"old"}</pre><section class="new-ui"><pre></pre></section>';
+        main.querySelector('section pre')!.textContent=JSON.stringify({current:true,_asbReceipt:id});
+        document.body.append(main);
+    };
+    run('RUN',id);await jest.advanceTimersByTimeAsync(5000);
+    expect(JSON.parse(run('STATUS',id).response)).toEqual({current:true,_asbReceipt:id});
 });

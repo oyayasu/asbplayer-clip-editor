@@ -126,6 +126,8 @@ function responseText(turn) {
     return copy.textContent;
   }).filter(v=>v.trim());
   const objects=pieces.filter(v=>/[{}]/.test(v));
+  // Parallel accessible/mobile copies of a full object belong to the same turn.
+  if(objects.length>1 && objects.every(v=>v.trim()===objects[0].trim()))return objects[0].trim();
   return (objects.length?objects:pieces).join('\n').trim();
 }
 function hasReceipt(text,id){
@@ -263,6 +265,17 @@ async function perform(prompt,requestId) {
           if(value.includes('"_asbReceipt"') && !value.includes(requestId))continue;
           if(!existing||receipt)fresh.push({turn,id,value,receipt});
         }
+        if(!fresh.length){
+          // Unknown provider layout: the complete, unguessable receipt can identify a reply even
+          // when no recognized author container exists. Never scrape an uncorrelated page-wide answer.
+          const candidates=document.querySelectorAll('main pre,main .markdown,main .cm-content,[role="main"] pre');
+          for(const n of candidates){
+            if(n.closest(userSelector+',form,[contenteditable="true"]') || !n.textContent.includes(requestId))continue;
+            const turn=turnOf(n);
+            const value=responseText(turn);
+            if(hasReceipt(value,requestId) && !fresh.some(v=>v.value===value))fresh.push({turn,id:requestId,value,receipt:true});
+          }
+        }
         if(fresh.length>1)throw Error('Multiple assistant responses appeared after submission. Use Paste JSON for the intended response.');
         if(fresh.length){
           const {turn,id,value,receipt}=fresh[0];
@@ -270,7 +283,7 @@ async function perform(prompt,requestId) {
             throw Error('Assistant response identity changed after submission. Use Paste JSON.');
           candidate=turn;turnKey=id||turnKey;saw=true;
           if(value!==latest){latest=value;changed=Date.now();}
-          const inFlight=streaming || turn.matches('[aria-busy="true"],[data-is-streaming="true"]') ||
+          const inFlight=streaming || turn.closest('[aria-busy="true"],[data-is-streaming="true"]') ||
               !!turn.querySelector('[aria-busy="true"],[data-is-streaming="true"],[data-message-status="streaming"]');
           if(inFlight)sawBusy=true;
           evidence=isComplete(config,turn)?'turn-action':receipt?'request-receipt':sawBusy?'generation-ended':'';
