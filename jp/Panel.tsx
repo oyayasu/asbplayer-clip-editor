@@ -76,14 +76,13 @@ export default function Panel(props:Props){
                 onClick={()=>{setMode(m);persist('asb-json-relay-mode',m);}}>{m==='manual'?'Manual':'Automatic'}</Button>)}
             <Choice label="Definition language" value={definitionLanguage} options={[[ 'pt-BR','Português (BR)'],['en-US','English (US)']]}
                 onChange={v=>{invalidate();persist('asb-json-definition-language',v);save({...prefs,definition:v as Preferences['definition']});}}/>
-            {mode==='automatic'&&<Choice label="AI tab" value={provider} options={[[ 'chatgpt','ChatGPT'],['gemini','Gemini']]}
-                onChange={v=>{setProvider(v);persist('asb-json-relay-provider',v);}}/>}
         </Stack>
         {notice && <small role="status">{notice}</small>}
-        <Analysis key={JSON.stringify(identity)} {...props} manual={manual} correctReading={correctReading} id={identity} mode={mode} provider={provider} applied={()=>setNotice('')}/>
+        <Analysis key={JSON.stringify(identity)} {...props} manual={manual} correctReading={correctReading} id={identity}
+            mode={mode} provider={provider} changeProvider={v=>{setProvider(v);persist('asb-json-relay-provider',v);}} applied={()=>setNotice('')}/>
     </Box>;
 }
-function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,manual,correctReading,...media}:Props&{id:Identity;mode:string;provider:string;applied:()=>void;manual:string;correctReading:(v:string)=>void}){
+function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,applied,manual,correctReading,...media}:Props&{id:Identity;mode:string;provider:string;changeProvider:(v:string)=>void;applied:()=>void;manual:string;correctReading:(v:string)=>void}){
     const [draft,setDraft]=useState<Study>(()=>({...blank(contract),...id,chunks:[{text:id.sentence,role:'other',gloss:''}],
         focusNotes:id.focusTerms.map(term=>({term,sourceForm:'',explanation:'',reading:''}))}));
     const [local,setLocal]=useState<Token[][]>([]);
@@ -160,13 +159,17 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,manual,
     const fields=result.fields; const idx=production?face:0;
     const template=japaneseModel.cardTemplates[idx][back?'Back':'Front'];
     const sentenceReading=<>
-        <div lang="ja" style={{fontSize:'1.4em',whiteSpace:'pre-wrap'}} dangerouslySetInnerHTML={{__html:ruby||escapeHtml(id.sentence)}}/>
+        <Box lang="ja" sx={{fontSize:'1.4em',whiteSpace:'pre-wrap',overflowWrap:'anywhere',border:1,borderColor:'divider',borderRadius:1,px:1.25,py:.5}}
+            dangerouslySetInnerHTML={{__html:ruby||escapeHtml(id.sentence)}}/>
         <details><summary>Correct sentence reading</summary><TextField fullWidth size="small" label="Sentence furigana" value={manual||draft.reading||notation(local[0]||[])} onChange={e=>{++revision.current;correctReading(e.target.value);setDirty(true);}}/></details>
     </>;
     return <FieldReading.Provider value={formatField}><Box sx={{display:'grid',gap:1.3,'& fieldset':{minWidth:0,mb:1},'& .jp-label':{display:'grid',my:1},'& textarea':{maxWidth:'100%'}}}>
         {media.sentenceHost && createPortal(sentenceReading,media.sentenceHost)}
-        <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
-        {mode==='automatic'?<Button size="small" variant="contained" disabled={!!phase||!id.sentence.trim()} onClick={fill}>{phase||'Fill'}</Button>:<>
+        <Stack direction="row" useFlexGap flexWrap="wrap" alignItems="center" gap={1}>
+        {mode==='automatic'?<>
+            <Choice label="AI tab" value={provider} options={[[ 'chatgpt','ChatGPT'],['gemini','Gemini']]} onChange={changeProvider}/>
+            <Button size="small" variant="contained" disabled={!!phase||!id.sentence.trim()} onClick={fill}>{phase||'Fill'}</Button>
+        </>:<>
             <Button size="small" variant="outlined" disabled={!id.sentence.trim()} onClick={async()=>{try{await navigator.clipboard.writeText(modelPrompt);setCopied(true);show(false);}catch{setCopied(false);show(true);}}}>Copy prompt</Button>
             <Button size="small" variant="outlined" onClick={async()=>{
                 const current=++revision.current;

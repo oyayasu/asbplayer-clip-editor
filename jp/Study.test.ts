@@ -119,6 +119,16 @@ test('reported copied formatting is repaired only outside strings; incomplete an
     expect(parse({...original,examples:[{ja:'暑いなあ。',reading:'暑[あつ]いなあ。',translation:'Que calor.'}]}).sentence).toBe(sentence);
 });
 
+test('rejects embedded readings in generated patterns, targets and examples without changing capture text',()=>{
+    const pattern={parts:[{text:'暑[あつ]い',role:'other',slot:false}],meaning:'Faz calor.'};
+    expect(()=>parse({...question,patterns:[pattern]})).toThrow('patterns[0].parts[0].text');
+    expect(()=>parse({...question,examples:[{ja:'暑[あつ]いなあ。',translation:'Que calor.'}]})).toThrow('examples[0].ja');
+    expect(()=>parse({...question,details:[{target:'高たかい',title:'Contraste',explanation:'Caro ou alto.'}]})).toThrow('details[0].target');
+    const sample={...question,sentence:'暑あついなあ。',chunks:[{text:'暑あついなあ。',role:'other'}],reading:'',
+        details:[{target:'暑あつい',title:'Transcrição',explanation:'Possível erro na legenda.'}]};
+    expect(parse(sample).sentence).toBe(sample.sentence);
+});
+
 test('offline recovery replaces only uncertain readings from known, aligned tokens',async()=>{
     const {importStudy}=await import('./Study');
     const sample={...question,examples:[{ja:'暑いなあ。',reading:'余計[よけい]',translation:'Que calor.'}]};

@@ -141,6 +141,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     clipboard_import('{"schema":"ja-2",')
     expect(frame.get_by_role('alert').filter(has_text='Paste one complete response')).to_be_visible()
     expect(frame.get_by_role('button',name='Export',exact=True)).to_be_disabled()
+    broken_spelling={**data,'examples':[{'ja':'高たかいなあ。','reading':'高こう[たか]いなあ。','translation':'Que alto.'}]}
+    clipboard_import(json.dumps(broken_spelling,ensure_ascii=False))
+    expect(frame.get_by_role('alert').filter(has_text='examples[0].ja')).to_be_visible()
+    expect(frame.get_by_role('button',name='Export',exact=True)).to_be_disabled()
     clipboard_import(json.dumps({**data,'production':{}},ensure_ascii=False))
     expect(frame.get_by_role('button',name='Export',exact=True)).to_be_disabled()
     frame.get_by_role('button',name='Import comprehension only').click()

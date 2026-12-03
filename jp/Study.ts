@@ -64,20 +64,30 @@ export function parseStudy(raw:string,id:Identity,comprehensionOnly=false):Study
         if(f.sourceForm&&!s.sentence.includes(f.sourceForm))throw Error('focusNotes['+i+'].sourceForm: absent from subtitle');
         reading(f.term,f.reading,'focusNotes['+i+'].reading');
     });
-    s.patterns.forEach((p,i)=>{if(!p.parts.length)throw Error('patterns['+i+'].parts: empty');});
+    function naturalJapanese(text:string,path:string){
+        // Known flattened ruby from the reported response. Treat it as a correction
+        // request, and leave the verbatim capture and quoted focus terms intact.
+        if (/暑あつい|高たかい|難むずかしい|重おも(?:い|っ)|黙だまれ|隣となりの|部屋へやが|味あじに|寒さむい/u.test(text) ||
+            /[\p{Script=Han}々]\[[ぁ-ゖァ-ヺー]+\]/u.test(text))
+            throw Error(path+': possible furigana in the Japanese text. Use natural spelling and put furigana in the reading field.');
+    }
+    s.patterns.forEach((p,i)=>{
+        if(!p.parts.length)throw Error('patterns['+i+'].parts: empty');
+        p.parts.forEach((part,j)=>naturalJapanese(part.text,'patterns['+i+'].parts['+j+'].text'));
+    });
     const check=(x:Study['examples'][number],p:string)=>{
-        // Confirmed ruby flattening in generated examples. Never rewrite the captured subtitle.
-        if (/暑あつい|高たかい|難むずかしい|重おも(?:い|っ)|黙だまれ|隣となりの|部屋へやが|味あじに|寒さむい/u.test(x.ja))
-            throw Error(p+'.ja: possible furigana copied into the Japanese text. Correct the spelling and reading.');
+        naturalJapanese(x.ja,p+'.ja');
         reading(x.ja,x.reading,p+'.reading');
     };
     s.examples.forEach((x,i)=>check(x,'examples['+i+']'));
     s.details.forEach((d,i)=>{
         if(!d.explanation&&!d.items.length)throw Error('details['+i+']: empty explanation and items');
+        if(!s.sentence.includes(d.target)&&!s.focusTerms.includes(d.target))naturalJapanese(d.target,'details['+i+'].target');
         d.items.forEach((x,j)=>check(x,'details['+i+'].items['+j+']'));
     });
     if(s.production){
         const p=s.production;
+        naturalJapanese(p.target,'production.target');
         check(p.answer,'production.answer');
         const stem=(text:string)=>text.replace(/[\s。！？!?.,、]+$/gu,'').replace(/(?:わよ|だよ|よね|[よねぜぞ])$/u,'');
         const seen=[s.sentence,...s.examples.map(x=>x.ja),...s.details.flatMap(x=>x.items.map(v=>v.ja))];
