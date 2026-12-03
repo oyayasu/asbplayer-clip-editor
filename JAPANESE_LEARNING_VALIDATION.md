@@ -2,18 +2,26 @@
 
 ## Chromium update validation
 
-[Run 316](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47158437888) passed for [`0bb7d69`](https://github.com/oyayasu/asbplayer-clip-editor/commit/0bb7d699c465b34d9f34f7541696ba14724f00da). The following visual checkpoint is awaiting its own installed validation.
+The verified package is from [`1c878c0`](https://github.com/oyayasu/asbplayer-clip-editor/commit/1c878c0452abeec1783d2b14eb16ec5133d81824), [GitHub Actions run 317](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47160019654). [Run 316](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47158437888) also passed on the preceding `0bb7d69` candidate.
+
+- [Chromium MV3 installation ZIP](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47160019654/artifacts/15753906129). SHA-256 `e4b713045957b4daf391ec9bb2d032166a176b7c2a078f185e61f8218e6e850c`. The downloaded ZIP passed CRC and the extracted tree passed `jp/check-package.py`. Extract the ZIP and use **Load unpacked** in Developer mode on `brave://extensions` or `chrome://extensions`. For an existing unpacked installation, keep its directory and reload from that directory to preserve the extension identity.
+- [Compiled interface captures and audio samples](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47160019654/artifacts/15753821208). See `brave-previews/editor-before-ai.png`, `editor-manual.png`, `editor-ready.png`, `editor-narrow.png` and `editor-card.png`. These show the installed extension, including the sentence's pre-AI ruby, pink actions, a 375 px editor with visible Export, and the expanded dark card sharing the dialog's scrollbar. The ZIP passed SHA-256 and CRC. GitHub Actions retains both downloads for 14 days.
 
 | Area | Result |
 | --- | --- |
-| Build | 111/111 targeted tests, TypeScript, WXT, 55 manifest resource references, HTML script paths and 12 offline dictionary files. English manual JSON, relay and Anki bridge checks passed. |
-| Installed Chromium and Brave | Real clipboard Copy/Paste, truncated and malformed Japanese rejection, explicit comprehension-only recovery, decorated JSON, controlled background ChatGPT and Gemini with a paused turn, stale capture protection, persistent language and offline sentence, focus, reference, sidebar, overlay and card readings. |
-| Desktop Anki | Disposable desktop Anki 26.09.4 with AnkiConnect exported Japanese → English → Japanese, verified independent schedules, duplicate-safe retries, optional Production, preserved source text including the ideographic space and matched media bytes. The Qt reviewer played the scene and decoded its audio. Custom/legacy English mapping preservation was checked in the settings suite. |
-| Stremio Web | The actual deployed app played a controlled same-origin clip and exported it through Anki. The public cross-origin Sintel stream played and the extension selected Image with the recording restriction explained. The fixture passed cancellation, retry and playback restoration in both browsers. |
+| Build | 111/111 tests across Study, Panel, Anki and settings. TypeScript, WXT, 55 manifest resource references, HTML script paths and 12 offline dictionary files passed. Existing English manual JSON, relay and Anki bridge checks passed. |
+| Installed Chromium and Brave | Real clipboard Copy/Paste, truncated and malformed Japanese rejection, confirmed comprehension-only recovery, decorated JSON, controlled background ChatGPT/Gemini with a paused turn, stale capture rejection, language persistence and offline sentence, focus, reference, sidebar, overlay and card readings. The card and narrow editor checks verified a fitted preview and wrapping translation. |
+| Desktop Anki | Disposable Anki 26.09.4 with AnkiConnect exported Japanese → English → Japanese. Readback confirmed decks, independent review schedules, duplicate-safe retry, optional Production, original ideographic whitespace and exact media bytes. The Qt reviewer played VP8 and decoded the audio. The settings suite verified custom and both legacy English mappings. |
+| Stremio Web | The deployed app played and exported an eligible controlled same-origin clip with inline video and separate audio. The public cross-origin Sintel trailer played and the extension selected Image with a visible explanation. The fixture passed cancellation, retry and playback restoration in both browsers. |
 
-On the 1.10 s selected speech fixture in Brave, the previous recorder yielded 260,070 bytes, 1080×720 VP8 at 30.1 fps and 1,615.6 kb/s, and mono 48 kHz Opus at 127.0 kb/s. The new recorder yielded 94,123 bytes (63.8% smaller), 540×360 VP8 at 28.5 fps and 382.0 kb/s, and mono 48 kHz Opus at 254.3 kb/s. The first picture packet was at 30 ms and the last picture/audio timestamps were 1.189/1.087 s. Aligned synthesized speech waveform correlation rounded to 1.000. The real app's 96×64 test clip stayed at its original resolution. The controlled material does not cover the user's authenticated provider accounts, real dialogue from their Stremio add-ons, subjective intelligibility across sources or native AnkiDroid.
+The matched Brave comparison used a 1.10 s selection from synthesized speech and a moving picture.
 
-[Installer](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47158437888/artifacts/15753760056) · SHA-256 `500267f6f912c2dec55eac7e7a6969bd4af5fe1cc6bb16e7a78498b713f88415` · [Compiled screenshots and reference/recorded audio](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47158437888/artifacts/15751528969)
+| Recorder | Size | Picture | Audio |
+| --- | ---: | --- | --- |
+| Previous | 261,895 bytes | VP8, 1080×720, 30.1 fps, 1,627.8 kb/s | Opus, mono, 48 kHz, 127.2 kb/s |
+| Current | 96,401 bytes | VP8, 540×360, 28.5 fps, 397.3 kb/s | Opus, mono, 48 kHz, 254.3 kb/s |
+
+The matched clip was 63.2% smaller. The first picture packet was at 27 ms. The last picture/audio timestamps were 1.186/1.087 s, and aligned waveform correlation rounded to 1.000. Both downloaded audio samples decoded fully using FFmpeg. The deployed app's 96×64 test clip kept its source resolution. The controlled material establishes only the recorded fixture behavior. Subjective intelligibility of real dialogue, authenticated ChatGPT and Gemini, arbitrary Stremio add-ons and native AnkiDroid remain unverified.
 
 ## Download and install the December 3 development build
 
