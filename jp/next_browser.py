@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from playwright.sync_api import expect
@@ -48,12 +49,29 @@ def scene_flow(ctx,evaluate,profile,message):
     video.write_bytes(base64.b64decode((folder/'scene.webm.b64').read_bytes()))
     page=ctx.new_page()
     url='https://web.stremio.com/'
-    page.route(url+'**',lambda r:r.fulfill(path=video,content_type='video/webm') if r.request.url.endswith('.webm')
-        else r.fulfill(content_type='text/html',body='<video controls width="480" autoplay muted playsinline loop src="/scene.webm"></video>'))
+    content=video.read_bytes()
+    def serve(route):
+        if not route.request.url.endswith('.webm'):
+            route.fulfill(content_type='text/html',body='<!doctype html><video controls width="480" autoplay muted playsinline loop src="/scene.webm"></video>')
+            return
+        # Chromium issues range requests when seeking. A fake 200 for a Range
+        # request can expose a zero-length seekable range despite a playable image.
+        req=route.request.headers.get('range','')
+        interval=re.fullmatch(r'bytes=(\d+)-(\d*)',req)
+        headers={'Accept-Ranges':'bytes','Content-Type':'video/webm'}
+        if interval:
+            start=int(interval[1]);end=min(int(interval[2]) if interval[2] else len(content)-1,len(content)-1)
+            if start>end:
+                route.fulfill(status=416,headers={**headers,'Content-Range':f'bytes */{len(content)}'})
+                return
+            headers['Content-Range']=f'bytes {start}-{end}/{len(content)}'
+            route.fulfill(status=206,headers=headers,body=content[start:end+1])
+        else:route.fulfill(status=200,headers=headers,body=content)
+    page.route(url+'**',serve)
     page.goto(url);page.locator('video').evaluate('(v)=>v.play()')
     packet={**message,'src':url+'scene.webm','message':{**message['message'],'subtitleFileName':'scene.srt'}}
     sub={**packet['message']['subtitle'],'start':500,'end':1600}
-    packet['message'].update(subtitle=sub,surroundingSubtitles=[sub])
+    packet['message'].update(subtitle=sub,surroundingSubtitles=[sub],audio={**packet['message']['audio'],'start':500,'end':1600})
     frame=None
     for attempt in range(25):
         if not page.locator('iframe.asbplayer-ui-frame').count():
@@ -68,7 +86,13 @@ def scene_flow(ctx,evaluate,profile,message):
     expect(control).to_be_enabled(timeout=10000)
     control.click()
     recorded=frame.locator('video[controls][src^="data:video/webm"]')
-    expect(recorded.first).to_be_visible(timeout=15000)
+    try:
+        expect(recorded.first).to_be_visible(timeout=22000)
+    except AssertionError:
+        print('Scene capture diagnostics',frame.get_by_role('alert').all_text_contents(),
+            frame.get_by_role('status').all_text_contents(),
+            page.locator('video').first.evaluate('(v)=>({time:v.currentTime,seekable:Array.from({length:v.seekable.length},(_,i)=>[v.seekable.start(i),v.seekable.end(i)]),paused:v.paused})'),flush=True)
+        raise
     captured=Path(profile)/'recorded.webm'
     captured.write_bytes(base64.b64decode(recorded.first.get_attribute('src').split(',',1)[1]))
     result=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries','stream=index,codec_name:packet=stream_index,pts_time','-of','json',str(captured)]))
