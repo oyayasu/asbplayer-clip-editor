@@ -9,3 +9,6 @@ The active browser builds live on `build-automatic` (Chromium) and `build-automa
 ## Current next-build requirements
 
 Read **[NEXT_BUILD_SPEC.md](NEXT_BUILD_SPEC.md)** in full alongside the original Japanese specification and **[JAPANESE_LEARNING_VALIDATION.md](JAPANESE_LEARNING_VALIDATION.md)**. The new handoff records the user's actual import/export failure, confirmed native grey/pink editor and editable visual cards, Anki setup cleanup, targeted pedagogical refinements, and Stremio Web-only Image/Video capture requirements. It supersedes earlier design details wherever it explicitly revises them. Work from the current automatic branches, prioritize Brave, and do not run the pinned v1.2.0 publication workflow or publish another release without a new explicit request. Keep the handoff and validation documents current.
+
+## Active Chromium update
+Read NEXT_UPDATE_SPEC.md and CODEX_HANDOFF.md in full. Their Chromium-only scope supersedes earlier cross-branch instructions. Work on build-automatic only. Update the handoff, test evidence and continuation prompt at each milestone.
