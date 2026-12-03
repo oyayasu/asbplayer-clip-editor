@@ -135,6 +135,7 @@ test.each([
     const fixture=routeFixture(start,()=>{
         fixture.location.pathname=intermediate;
         // History hydrates before the request appears in the new thread.
+        appendTurn('user','historical question');
         appendTurn('assistant','{"old":true}');
         setTimeout(()=>{
             fixture.location.pathname=end;
@@ -225,4 +226,20 @@ test('route hydration skips a mismatched receipt and stops on a subsequent user 
     expect(fixture.status()).toEqual({ok:true,pending:true});
     await jest.advanceTimersByTimeAsync(2500);
     expect(fixture.status()).toMatchObject({ok:false,error:expect.stringContaining('Another user turn')});
+});
+
+test('project initialization can replace the composer long before a background reply is mounted',async()=>{
+    const location={hostname:'chatgpt.com',pathname:'/g/g-p-project/project'};
+    const run=provider(location), id='slow-project';
+    document.querySelector('form')!.onsubmit=e=>{
+        e.preventDefault();
+        location.pathname='/g/g-p-project/c/new';
+        // The detached textarea still has the submitted text, the live composer is empty.
+        document.querySelector('form')!.innerHTML='<textarea name="prompt"></textarea>';
+        setTimeout(()=>appendTurn('assistant',JSON.stringify({_asbReceipt:id})),24_000);
+    };
+    run('RUN',id);await jest.advanceTimersByTimeAsync(20_000);
+    expect(run('STATUS',id)).toEqual({ok:true,pending:true});
+    await jest.advanceTimersByTimeAsync(8000);
+    expect(run('STATUS',id).response).toBe(JSON.stringify({_asbReceipt:id}));
 });

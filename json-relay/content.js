@@ -296,15 +296,14 @@ async function perform(prompt,requestId) {
         const superseded=latestUser && !ourPrompt && users.some(node=>node.textContent.includes(requestId));
         if(superseded || (otherUser && !needsCorrelation))
           throw Error('Another user turn appeared after submission. The response was not imported.');
-        if(needsCorrelation && otherUser){
-          // Wait while historical user turns hydrate ahead of the submitted turn.
-          await nextChange();
-          continue;
-        }
+        // A partially hydrated history may omit our user turn. Only the matching
+        // receipt can then establish ownership, and it must follow visible users.
+        const afterUser=turn=>!latestUser || (!ourPrompt && !needsCorrelation) ||
+          !!(latestUser.compareDocumentPosition(turn)&Node.DOCUMENT_POSITION_FOLLOWING);
         const fresh=[];
         for(const turn of responses(config)){
           const id=messageId(turn);
-          if(ourPrompt && !(latestUser.compareDocumentPosition(turn)&Node.DOCUMENT_POSITION_FOLLOWING))continue;
+          if(!afterUser(turn))continue;
           const existing=baselineNodes.has(turn)||previousIds.has(id);
           // A provider may reuse even the original message element. Only the new receipt
           // can establish ownership of content in a baseline turn.
@@ -324,7 +323,7 @@ async function perform(prompt,requestId) {
             if(n.closest(userSelector+',form,[contenteditable="true"]') || !n.textContent.includes(requestId))continue;
             const turn=turnOf(n);
             const value=responseText(turn);
-            if(ourPrompt && !(latestUser.compareDocumentPosition(turn)&Node.DOCUMENT_POSITION_FOLLOWING))continue;
+            if(!afterUser(turn))continue;
             if(hasReceipt(value,requestId) && !fresh.some(v=>v.value===value))fresh.push({turn,id:requestId,value,receipt:true});
           }
         }
@@ -344,7 +343,7 @@ async function perform(prompt,requestId) {
             return latest;
           }
         }
-        if(!saw && Date.now()-started>14000 && fieldText(input).trim()===prompt.trim())
+        if(!saw && !ourPrompt && Date.now()-started>14000 && usable(input) && fieldText(input).trim()===prompt.trim())
           throw Error('Prompt remains in the composer. Submission was not confirmed.');
         await nextChange();
       }

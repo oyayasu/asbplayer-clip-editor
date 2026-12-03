@@ -21,7 +21,7 @@
 
 - [Run 317](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47160019654) passed on `1c878c0452abeec1783d2b14eb16ec5133d81824`. Both downloaded archives passed SHA-256 and CRC. The unpacked extension passed all 55 manifest resource references, HTML script paths and 12 dictionaries. Visually inspected the compiled Brave screenshots for the Manual workflow, dark expanded card, pre-AI sentence and 375 px editor. Both audio samples decoded with FFmpeg. See the [validation record](JAPANESE_LEARNING_VALIDATION.md#chromium-update-validation) for measurements and limits.
 
-## Standalone continuation prompt
+## Historical continuation at the previous milestones
 
 Continue the ASBPlayer extension update.
 
@@ -59,3 +59,6 @@ Continue on oyayasu/asbplayer-clip-editor, branch build-automatic. Read AGENTS.m
 On that baseline, five of the first ten new route cases failed. A project landing to a scoped thread raised the exact reported error. Home to a thread also accepted hydrated history before the requested reply. In json-relay/content.js the collector now tracks the first conversation ID, scope and committed pathname changes. A changed ChatGPT route requires the submitted user turn before a fresh assistant turn or an exact final receipt. A different established thread, scope conflict or unrelated route terminates collection. Navigation events protect rapid redirects between polls. Logs contain route shapes, transition counts and an eight-character request prefix. Full document replacement still interrupts the job safely.
 
 Regression files are jp/Relay.test.ts and jp/next_browser.py. Before push, 130/130 tests passed in the five Chromium Jest suites including 18 relay tests. The existing iframe relay check, Python fixture compilation, extension TypeScript and WXT production build passed. Resume by verifying the installed Chromium/Brave workflow on this commit. Check its project initialization, editor delivery and original Image/Video/Anki readback, then record the installation ZIP, digest and run link. Confirmation of the precise route sequence and authenticated provider behavior in the user's Brave profile remains open. Preserve Manual mode, media and existing data. Do not publish a release.
+
+
+Checkpoint 1ffbe413515c07608122d8181036c78e9187748a introduced the route guard and integration fixture. A subsequent delayed-reply test reproduced a second failure: the detached pre-route composer still held the submitted prompt at 14 seconds. The collector now checks the live visible input before reporting an unconfirmed send. During partial history hydration, an exact receipt after the last visible user can also identify the answer while the submitted user node is missing. The five suites now pass 131/131, including 19 content/bridge tests. Resume at the latest build-automatic push, verify the installed build in Actions and record its SHA-256. Local headless Brave could not start its process-singleton socket (EPERM); installed results come from the headful runners.
