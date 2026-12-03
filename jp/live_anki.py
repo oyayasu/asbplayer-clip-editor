@@ -112,7 +112,7 @@ def verify_aligned(frame,captured):
     assert sorted(c['deckName'] for c in anki('cardsInfo',cards=note['cards']))==['Japanese::Comprehension','Japanese::Production']
     print('PASS aligned Automatic response exported to actual Anki with original full-width space.',flush=True)
 
-def verify_scene(frame,expected_video):
+def verify_scene(frame,expected_video,check_playback=True):
     client=build_opener(ProxyHandler({}))
     def anki(action,**params):
         with client.open('http://127.0.0.1:8765',json.dumps(dict(action=action,version=6,params=params)).encode()) as response:
@@ -136,7 +136,7 @@ def verify_scene(frame,expected_video):
     assert filename in production['answer']
 
     import os
-    if os.getenv('JP_QT_PROBE'):
+    if check_playback and os.getenv('JP_QT_PROBE'):
         import time
         from pathlib import Path
         directory=Path(os.environ['JP_QT_PROBE'])

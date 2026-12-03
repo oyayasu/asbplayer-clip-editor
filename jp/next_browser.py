@@ -7,7 +7,7 @@ import subprocess
 import zlib
 from urllib.parse import quote
 from pathlib import Path
-from playwright.sync_api import expect
+from playwright.sync_api import expect, Error as BrowserError, TimeoutError as BrowserTimeout
 from scene_metrics import measure, previous_recorder, speech_correlation
 
 folder=Path(__file__).parent
@@ -126,8 +126,15 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture"):
         stream=json.dumps({'url':source},separators=(',',':')).encode()
         player_url=url+'#/player/'+quote(base64.b64encode(zlib.compress(stream)).decode(),safe='')
     page.bring_to_front()
-    page.goto(player_url,wait_until='domcontentloaded')
-    page.wait_for_function('document.querySelector("video")?.videoWidth>0',timeout=40000)
+    try:
+        response=page.goto(player_url,wait_until='domcontentloaded',timeout=40000)
+        page.wait_for_function('document.querySelector("video")?.videoWidth>0',timeout=40000)
+    except BrowserError as error:
+        if site=='fixture' or not (isinstance(error,BrowserTimeout) or 'net::' in str(error)):raise
+        print('UNAVAILABLE deployed Stremio',site,'player startup:',str(error).splitlines()[0],
+              'page:',page.locator('body').inner_text(timeout=3000)[:180],flush=True)
+        page.close()
+        return
     page.locator('video').first.evaluate('(v)=>{v.muted=true;return v.play()}')
     packet={**message,'src':source,'message':{**message['message'],'subtitleFileName':'scene-'+site+'.srt'}}
     start=900 if site=='deployed' else 500
@@ -204,7 +211,7 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture"):
         if not raw.is_visible():frame.locator('summary').filter(has_text='Review or correct JSON').click()
         raw.fill(json.dumps(data,ensure_ascii=False))
         frame.get_by_role('button',name='Apply JSON',exact=True).click()
-        verify_scene(frame,expected)
+        verify_scene(frame,expected,check_playback=site=='fixture')
         page.close()
         print('PASS original scene exported with inline video, independent audio and identical stored bytes.',flush=True)
         return

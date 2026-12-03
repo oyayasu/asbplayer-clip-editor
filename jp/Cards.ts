@@ -24,7 +24,8 @@ export function noteFields(s:Study,pref:Preferences,include:boolean,tokens:Token
     const br=s.definitionLanguage==='pt-BR';
     const label=(k:string)=>br?pt[k]:k.replace(/_/g,' ');
     const reveal=(raw:string,read:string,local:Token[]=[])=>{
-        const value=renderReading(corrected(raw,read,local),{...p,mode:p.mode==='off'?'kanji':p.mode});
+        if(p.mode==='off')return '';
+        const value=renderReading(corrected(raw,read,local),p);
         return value.includes('<rt ')?details(br?'Leitura':'Reading',ja(value)):'';
     };
     const line=corrected(s.sentence,s.reading,tokens);

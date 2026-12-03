@@ -8,7 +8,7 @@ import {v4 as uuid} from 'uuid';
 import {createPortal} from 'react-dom';
 import {Annotated,useReadings} from './Offline';
 import {Choice} from './Controls';
-import {Fields} from './Fields';
+import {Fields,FieldReading} from './Fields';
 import type {AudioClip} from '@project/common/audio-clip';
 import type {MediaFragment} from '@project/common';
 import {escapeHtml} from './Readings';
@@ -37,7 +37,9 @@ export default function Panel(props:Props){
         setEdited({key:readingKey,value});
         try{
             parseNotation(sentence,value);
-            if(props.captureKey)void props.service({op:'set-correction',capture:props.captureKey,sentence,reading:value}).catch(()=>setNotice('Could not save this reading for the next capture.'));
+            if(props.captureKey)void props.service({op:'set-correction',capture:props.captureKey,sentence,reading:value}).then(result=>{
+                if(result?.error)throw Error(result.error);
+            }).catch(()=>setNotice('Could not save this reading for the next capture.'));
         }catch{/* Keep incomplete edits visible without overwriting the saved correction. */}
     }
     const [focus,setFocus]=useState([initialTerm]);
@@ -107,6 +109,10 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,manual,
     }
     collect(draft);
     const readings=useReadings(japaneseStrings,service);
+    const formatField=React.useCallback((text:string,reading='')=>{
+        try{return renderReading(corrected(text,reading,readings.get(text)||[]),prefs);}
+        catch{return escapeHtml(text);}
+    },[readings,prefs]);
     const result=useMemo(()=>{
         try{
             if(production&&!draft.production)throw Error('production: enter an exercise or turn off production.');
@@ -153,7 +159,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,manual,
         <div lang="ja" style={{fontSize:'1.4em',whiteSpace:'pre-wrap'}} dangerouslySetInnerHTML={{__html:ruby||escapeHtml(id.sentence)}}/>
         <details><summary>Correct sentence reading</summary><TextField fullWidth size="small" label="Sentence furigana" value={manual||draft.reading||notation(local[0]||[])} onChange={e=>{++revision.current;correctReading(e.target.value);setDirty(true);}}/></details>
     </>;
-    return <Box sx={{display:'grid',gap:1.3,'& fieldset':{minWidth:0,mb:1},'& .jp-label':{display:'grid',my:1},'& textarea':{maxWidth:'100%'}}}>
+    return <FieldReading.Provider value={formatField}><Box sx={{display:'grid',gap:1.3,'& fieldset':{minWidth:0,mb:1},'& .jp-label':{display:'grid',my:1},'& textarea':{maxWidth:'100%'}}}>
         {media.sentenceHost && createPortal(sentenceReading,media.sentenceHost)}
         <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
         {mode==='automatic'?<Button size="small" variant="contained" disabled={!!phase||!id.sentence.trim()} onClick={fill}>{phase||'Fill'}</Button>:<>
@@ -199,7 +205,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,applied,manual,
         {fields&&!editingRaw&&<section><Choice label="Card preview" value={String(idx)} options={production?[['0','Comprehension'],['1','Production']]:[['0','Comprehension']]} onChange={v=>setFace(Number(v))}/>
             <Button onClick={()=>setBack(!back)}>{back?'Show front':'Show back'}</Button>
             <CardPreview {...media} fields={fields} template={template}/></section>}
-    </Box>;
+    </Box></FieldReading.Provider>;
 }
 
 function CardPreview({fields,template,image,audioClip,fileBacked,source}:MediaProps & {fields:Record<string,string>;template:string}){

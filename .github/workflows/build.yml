@@ -200,7 +200,7 @@ jobs:
           cat "$RUNNER_TEMP/disposable-anki.log"
           curl -fsS --max-time 3 -d '{"action":"getActiveProfile","version":6}' http://127.0.0.1:8765 | grep -q 'User 1'
           git fetch --depth=1 origin 616efc79cc1f86a43b18a26beb98a67ee88e2ed4
-          JP_COMPARE_RECORDER=1 JP_PREVIEWS=brave-previews JP_LIVE_ANKI_PROFILE='User 1' JP_HEADFUL=1 JP_CHROMIUM_EXECUTABLE="$RUNNER_TEMP/brave/opt/brave.com/brave/brave" xvfb-run -a python jp/browser-smoke.py asbplayer/extension/.output/chrome-mv3
+          JP_LIVE_STREMIO=1 JP_COMPARE_RECORDER=1 JP_PREVIEWS=brave-previews JP_LIVE_ANKI_PROFILE='User 1' JP_HEADFUL=1 JP_CHROMIUM_EXECUTABLE="$RUNNER_TEMP/brave/opt/brave.com/brave/brave" xvfb-run -a python jp/browser-smoke.py asbplayer/extension/.output/chrome-mv3
 
       - name: Disponibilizar extensão pronta
         uses: actions/upload-artifact@v4

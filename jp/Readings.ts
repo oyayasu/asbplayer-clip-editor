@@ -25,15 +25,21 @@ export function kanjiParts(t: Token): Token[] {
 }
 // Prefer the contextual segmentation when the selected expression matches complete sentence tokens.
 export function contextualTerm(sentence:Token[],term:string,fallback:Token[]) {
+    let match:Token[]|undefined;
     for(let i=0;i<sentence.length;i++) {
         let surface='';
         for(let j=i;j<sentence.length && surface.length<term.length;j++) {
             surface+=sentence[j].text;
             if(!term.startsWith(surface))break;
-            if(surface===term)return sentence.slice(i,j+1);
+            if(surface===term){
+                const candidate=sentence.slice(i,j+1);
+                if(match && notation(match)!==notation(candidate))return [{text:term}];
+                match=candidate;
+                break;
+            }
         }
     }
-    return fallback;
+    return match??fallback;
 }
 export const notation = (tokens: Token[]) => tokens.flatMap(kanjiParts).map(t=> t.reading ? ' '+t.text+'['+t.reading+']' : t.text).join('').replace(/^ (?=\S+\[)/u,'');
 
@@ -76,12 +82,12 @@ export function corrected(raw: string, annotated: string, local: Token[]): Token
     let index=0;
     const result: Token[]=[];
     for (const token of local) {
-        let base='', reading='';
+        let base='', reading='', annotatedPart=false;
         while(index<parsed.length && base.length<token.text.length) {
-            const part=parsed[index++]; base+=part.text; reading+=part.reading ?? hiragana(part.text);
+            const part=parsed[index++]; annotatedPart ||= !!part.reading; base+=part.text; reading+=part.reading ?? hiragana(part.text);
         }
         if(base!==token.text) return parsed;
-        result.push({text:base,reading:han.test(base) && !han.test(reading) ? reading : undefined});
+        result.push({text:base,reading:annotatedPart?(han.test(base) && !han.test(reading)?reading:undefined):token.reading});
     }
     return result;
 }

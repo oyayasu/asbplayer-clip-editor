@@ -88,7 +88,11 @@ function nodesFor(config, field, visibleOnly=true) {
 }
 function responseText(node) {
   const blocks = node?.querySelectorAll('pre code');
-  if (blocks?.length === 1) return blocks[0].textContent.trim();
+  if (blocks?.length === 1) {
+    const outside=node.cloneNode(true);
+    outside.querySelector('pre').remove();
+    if (!/[{}]/.test(outside.textContent)) return blocks[0].textContent.trim();
+  }
   return String(node?.innerText || node?.textContent || '').trim();
 }
 const turnSelector='section[data-turn],article,model-response,[data-testid^="conversation-turn-"],[data-message-author-role="assistant"]';
@@ -101,6 +105,7 @@ function responses(config) {
   const turns=new Map();
   for (const selector of config.reply) {
     for (const node of document.querySelectorAll(selector)) {
+      if(node.closest('user-query,[data-message-author-role="user"],section[data-turn="user"]'))continue;
       const turn=turnOf(node);
       if (!turns.has(turn)) turns.set(turn,node);
     }

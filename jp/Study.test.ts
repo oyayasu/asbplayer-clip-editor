@@ -1,6 +1,6 @@
 import question from './fixtures/question.json';
 import fiction from './fixtures/stylized.json';
-import {corrected,defaults,notation,parseNotation,renderReading} from './Readings';
+import {contextualTerm,corrected,defaults,notation,parseNotation,renderReading} from './Readings';
 import {parseStudy,prompt,focusTerms,type Identity} from './Study';
 import {noteFields,japaneseModel,preview} from './Cards';
 const id=(s:any):Identity=>({sentence:s.sentence,definitionLanguage:s.definitionLanguage,focusTerms:s.focusTerms});
@@ -128,4 +128,22 @@ test('offline recovery replaces only uncertain readings from known, aligned toke
     expect(result.examples[0].reading).toBe('暑[あつ]いなあ。');
     expect(result.examples[0].ja).toBe(sample.examples[0].ja);
     await expect(importStudy(JSON.stringify(sample),id(sample),false,async()=>({tokens:[[{text:'暑いなあ。'}]]}))).rejects.toThrow('examples[0].reading');
+});
+
+test('retains unedited contextual readings and refuses an ambiguous repeated focus',()=>{
+    const tokens=[{text:'今日',reading:'きょう'},{text:'は'},{text:'晴れ',reading:'はれ'}];
+    expect(corrected('今日は晴れ','今日[こんにち]は晴れ',tokens)).toEqual([
+        {text:'今日',reading:'こんにち'},{text:'は',reading:undefined},{text:'晴れ',reading:'はれ'}]);
+    expect(contextualTerm([{text:'方',reading:'かた'},{text:'方',reading:'ほう'}],'方',[])).toEqual([{text:'方'}]);
+});
+test('locates a syntax error in the original multiline decorated clipboard text',()=>{
+    const bad='Response\n'+String.fromCharCode(96).repeat(3)+'json\n{\\\n&#x20;"sentence": "猫",\\\n&#x20;}\n'+String.fromCharCode(96).repeat(3);
+    expect(()=>parseStudy(bad,id(question))).toThrow(/line 5, column 7/);
+});
+
+test('Off hides optional reading disclosures as well as inline ruby on new cards',()=>{
+    const fields=noteFields(parse(question),{...defaults,mode:'off'},true);
+    expect(fields.ReadingReveal).toBe('');
+    expect(fields.Patterns+fields.ProductionAnswer+fields.Details).not.toContain('<ruby>');
+    expect(fields.Original).toBe(question.sentence);
 });

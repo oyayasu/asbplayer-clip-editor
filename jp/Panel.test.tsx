@@ -37,6 +37,14 @@ test('manual and relay apply the same whole-sentence data and discard late repli
         await act(async () => button('Paste JSON').click());
         const manual=last();
         expect(manual.ProductionCue).toBe(question.production.cue);
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=>{throw Error('Permission denied');}}});
+        await act(async()=>button('Paste JSON').click());
+        const fallback=field('Japanese JSON');
+        expect(document.activeElement).toBe(fallback);
+        const paste=new Event('paste',{bubbles:true,cancelable:true});
+        Object.defineProperty(paste,'clipboardData',{value:{getData:()=>raw}});
+        await act(async()=>{fallback.dispatchEvent(paste);});
+        expect(last()).toEqual(manual);
         await act(async () => button('Automatic').click());
         expect(last()).toEqual(manual);
         await act(async () => button('Fill').click());
