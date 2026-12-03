@@ -849,3 +849,429 @@ First establish the persistent specification and handoff documents, then investi
 Proceed through the remaining priorities incrementally.
 
 Do not stop after merely documenting or proposing changes. Implement, test, commit and push actual improvements within the available usage allowance.
+
+# ASBPlayer — Final Reliability and Media Separation Update
+
+Repository: https://github.com/oyayasu/asbplayer-clip-editor
+
+Branch: `build-automatic`
+
+Communicate with me in Brazilian Portuguese.
+
+## 1. Current project state
+
+I have personally tested the latest Chromium extension and approved its current interface and general functionality.
+
+The latest verified installation build was produced from commit:
+
+`1c878c0452abeec1783d2b14eb16ec5133d81824`
+
+GitHub Actions run:
+
+https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47160019654
+
+The previous implementation passed 111 automated tests, TypeScript compilation, Chromium packaging, installed Brave tests and desktop Anki integration.
+
+Read the following documents in their entirety:
+
+- AGENTS.md
+- NEXT_UPDATE_SPEC.md
+- CODEX_HANDOFF.md
+- JAPANESE_LEARNING_VALIDATION.md
+
+Inspect the latest commits before beginning.
+
+This is a targeted final update, not another general redesign.
+
+Preserve the current approved interface, Japanese learning methodology, offline furigana, English functionality, video compression, Anki integration and existing configurations.
+
+There are only two new user-requested changes.
+
+## 2. CRITICAL PRIORITY — Fix automatic AI response capture
+
+### Actual user-reported failure
+
+I tested the installed extension in my real Brave environment.
+
+The Automatic workflow successfully sends the prompt to the AI website, but the extension does not capture the generated response.
+
+This is the most important remaining problem.
+
+The previous controlled-response tests passed, but they did not reproduce the failure occurring with the actual AI website.
+
+Do not treat those existing tests as proof that the real-world problem has been resolved.
+
+### Investigation scope
+
+Investigate the complete response pipeline after the prompt is successfully sent, especially:
+
+- json-relay/content.js
+- JsonRelayBackground.ts
+- apply_json_relay_patch.mjs
+- jp/Panel.tsx
+- jp/Response.ts
+- jp/Study.ts
+- Relevant runtime messaging and background communication.
+
+The prompt submission mechanism currently works. Preserve it unless a demonstrated dependency requires a targeted change.
+
+Investigate potential failure points including:
+
+- Current provider DOM structure.
+- Assistant-message selectors.
+- New conversation turn identification.
+- Reused or remounted DOM elements.
+- Multiple response containers within one assistant turn.
+- Streaming response detection.
+- Response completion detection.
+- Copy-button availability.
+- Raw code-block extraction.
+- Plain-text JSON extraction.
+- Background-tab timer throttling.
+- Page visibility and focus dependencies.
+- MutationObserver behavior.
+- Extension service-worker lifecycle.
+- Runtime messaging failures.
+- Response timeouts.
+- JSON validation and delivery to the export editor.
+
+Do not assume which of these is responsible without evidence.
+
+### Known implementation details
+
+The current collector relies on identifying a fresh assistant turn, tracking response text, observing generation state or a completion action, and waiting for content stability.
+
+It also uses a three-minute response detection deadline.
+
+Investigate whether a valid response can remain undetected because:
+
+- The provider uses an unexpected assistant-message container.
+- The same logical response is represented by multiple DOM elements.
+- The stop-generation control is missed.
+- The completion button is unavailable or has changed.
+- The response is rendered differently from the controlled fixture.
+- Background execution causes the collector to miss relevant transitions.
+
+### Required behavior
+
+The complete Automatic workflow must be:
+
+1. The user presses Fill.
+2. The extension sends the correct prompt.
+3. The AI generates its response.
+4. The extension identifies the corresponding assistant response.
+5. The extension detects completion.
+6. The extension extracts the complete JSON.
+7. The extension validates the JSON.
+8. The extension automatically populates the relevant fields.
+9. The card preview appears.
+10. Export becomes available when the data is valid.
+
+The user must not need to:
+
+- Open the AI tab.
+- Bring the AI tab to the foreground.
+- Scroll the conversation.
+- Click the generated response.
+- Click the provider's Copy button.
+- Manually transfer JSON during a successful Automatic workflow.
+
+Preserve ChatGPT and Gemini support.
+
+### Robustness requirements
+
+- Prefer reliable, provider-specific response detection with safe fallbacks.
+- Identify logical assistant turns rather than treating duplicate nested DOM elements as independent responses.
+- Observe relevant DOM mutations where appropriate.
+- Handle provider rerendering and delayed controls.
+- Extract raw code-block content whenever appropriate.
+- Support plain-text JSON responses.
+- Preserve the exact response content.
+- Never silently import a previous or unrelated response.
+- Never import incomplete streaming JSON.
+- Preserve stale-request protection.
+- Preserve the capture identity, focus terms and definition language.
+- Use the existing shared Manual/Automatic validation pipeline.
+- Allow safe retry without losing captured media or valid analysis.
+- Handle long generation times without unnecessarily rejecting an otherwise healthy request.
+- Do not weaken JSON or Japanese orthography validation.
+- Preserve the working Manual workflow.
+
+Do not use the presence of a closing JSON brace alone as proof that generation has finished.
+
+### Diagnostics
+
+If automatic capture fails, the extension should distinguish between:
+
+- Prompt sent successfully.
+- Assistant response not detected.
+- Response detected but generation completion not confirmed.
+- Response extracted but JSON parsing failed.
+- JSON parsed but validation failed.
+- Response delivery or runtime messaging failed.
+
+Provide useful, concise diagnostic information without cluttering the approved interface.
+
+Make detailed diagnostics accessible when needed, rather than adding permanent visual noise.
+
+Do not log private conversation content unnecessarily.
+
+### Validation
+
+Add realistic regression scenarios covering:
+
+- Current provider markup variations.
+- Delayed completion controls.
+- Missing completion controls.
+- Repeated DOM remounting.
+- Nested or duplicated message containers.
+- Background-tab execution.
+- Long responses.
+- Fenced and plain JSON.
+- Truncated responses.
+- Previously completed responses.
+- Runtime messaging interruptions.
+- Correct delivery to the Anki export editor.
+
+Test actual authenticated ChatGPT and Gemini sessions if access is available.
+
+If authenticated access is unavailable, clearly document that limitation and prepare diagnostic evidence that I can collect from my own Brave installation.
+
+Do not claim that the real-world issue is conclusively fixed solely because simulated provider tests pass.
+
+This priority takes precedence over every other task in this update.
+
+## 3. Secondary priority — Make Image and Video mutually exclusive card media modes
+
+### User-requested behavior
+
+Currently, cards exported using Video mode contain both:
+
+- A video with its own audio track.
+- A separate audio file.
+
+This is redundant.
+
+I want Video mode to replace the separate audio, not supplement it.
+
+The separate audio file should be present only when using Image mode.
+
+### Required media behavior
+
+| Capture mode | Picture | Separate audio |
+|---|---|---|
+| Image | Static image | Yes |
+| Video | Video with integrated original audio | No |
+
+Apply this rule consistently to English and Japanese captures.
+
+### Existing architecture
+
+The current implementation already supports storing the captured video through the existing image/media field.
+
+Relevant implementation files include:
+
+- jp/Scene.tsx
+- jp/SceneRecorder.ts
+- jp/Panel.tsx
+- jp/Cards.ts
+- jp/Export.ts
+- jp/next.patch
+- jp/integration.patch
+- jp/chromium.patch
+- The patched upstream AnkiDialog and Anki export implementation.
+
+Inspect the actual implementation before deciding where to apply the fix.
+
+Prefer reusing the existing Anki field structure:
+
+Image mode:
+
+- Audio: separate audio file.
+- Image: static image.
+
+Video mode:
+
+- Audio: empty.
+- Image: video containing its own audio track.
+
+Avoid introducing new fields or note types unless demonstrated technical constraints make them necessary.
+
+### Export requirements
+
+When a valid Video capture is selected:
+
+- Export the video containing its original integrated audio.
+- Do not encode or attach a redundant standalone audio file.
+- Do not include a separate audio playback control.
+- Do not create unnecessary duplicate media files in Anki.
+- Preserve the existing video compression configuration and audio quality.
+- Preserve the existing inline video controls.
+
+Do not identify the new Video mode merely by checking whether a media filename ends in `.webm`. Existing upstream media fragments may use the same extension while representing different capture behavior.
+
+Use the actual selected capture mode and valid scene-media identity.
+
+### Preview requirements
+
+The card preview must accurately represent the media that will be exported.
+
+In Image mode:
+
+- Display the static image.
+- Display the separate audio playback control.
+
+In Video mode:
+
+- Display the video player.
+- Do not display a separate audio playback control.
+
+Apply the same behavior wherever original scene media is displayed, including:
+
+- Japanese Comprehension cards.
+- Japanese Production cards' expandable original-scene section.
+- English cards and previews.
+- Relevant front and back card faces.
+
+Preserve the existing answer-reveal behavior. Do not expose original scene media on a production front where it was intentionally hidden.
+
+### Mode switching and fallback
+
+When switching from Video to Image:
+
+- Restore the static image.
+- Restore the separate audio.
+
+When switching from Image to Video:
+
+- Remove the separate audio from the final export and card preview.
+- Use the successfully recorded video as the scene media.
+
+If video recording fails, is cancelled or is unavailable:
+
+- Preserve the existing Image fallback.
+- Preserve the separate audio in Image mode.
+- Do not export a card without playable scene audio merely because Video mode was previously selected.
+
+Do not remove the internal original audio state if it is still required for playback, clip selection or fallback.
+
+Suppress redundant audio at the appropriate media-selection, preview and export boundaries.
+
+### Compatibility and preservation
+
+- Preserve all existing Anki cards.
+- Preserve their scheduling.
+- Do not delete existing audio files from the Anki media collection.
+- Do not perform destructive model or template migrations.
+- Preserve custom English field mappings.
+- Preserve duplicate-safe export behavior.
+- Preserve audio-only or legacy capture paths unrelated to this new Video mode.
+- Preserve the existing video restrictions to eligible Stremio Web playback.
+- Preserve existing 360p, approximately 30 FPS video compression and high-quality Opus audio.
+- Do not redesign the approved interface.
+
+If a custom English model cannot support the requested video behavior without modification, report the exact limitation and avoid silently changing the user's model.
+
+### Validation
+
+Test actual exported notes and their media, not only the visible preview.
+
+Verify:
+
+- Image capture contains a static image and standalone audio.
+- Video capture contains a video with a working audio track.
+- Video capture has no redundant standalone audio attachment.
+- Preview matches exported content.
+- Japanese Comprehension and Production behave correctly.
+- English capture behaves correctly.
+- Switching between Image and Video works.
+- Failed or cancelled video capture restores Image and audio.
+- Existing notes remain unchanged.
+- Retries remain duplicate-safe.
+- The final video plays correctly in desktop Anki.
+
+## 4. Preserve the approved implementation
+
+Do not use this update as an opportunity to introduce unrelated improvements.
+
+Preserve:
+
+- Current compact interface.
+- Current soft pink visual styling.
+- Sentence and Focus furigana.
+- Universal offline reading functionality.
+- Manual Copy prompt and Paste JSON workflow.
+- Japanese learning methodology.
+- Three-layer comprehension cards.
+- Optional Production cards.
+- Independent explanation-language selection.
+- Existing Anki models and deck routing.
+- Current video compression.
+- English functionality.
+- Existing user preferences and configurations.
+
+Development remains exclusively Chromium.
+
+Brave is the primary target. Chrome is secondary.
+
+Do not modify, synchronize, test or build Firefox.
+
+## 5. Usage efficiency and continuation
+
+My Codex usage allowance is limited.
+
+Reuse all completed work and previous investigations.
+
+Do not repeat the entire previous development process.
+
+Before implementation, record these two new requirements in the permanent specification and handoff documentation.
+
+After every meaningful milestone:
+
+- Commit and push changes.
+- Update CODEX_HANDOFF.md.
+- Record completed and pending tasks.
+- Record exact commit hashes.
+- Record actual test results.
+- Record known blockers.
+- Update the standalone continuation prompt.
+
+If the remaining usage allowance is visible, reserve enough for committing and handoff preparation.
+
+Do not postpone documentation until the session is about to expire.
+
+If the session is interrupted, another Codex must be able to continue using the repository documents without receiving this entire prompt again.
+
+## 6. Final acceptance and delivery
+
+Use targeted regression tests during development.
+
+After completing both changes:
+
+- Run the relevant existing regression suites.
+- Validate the installed Chromium extension.
+- Validate the installed Brave extension.
+- Validate actual desktop Anki integration.
+- Verify both capture modes and exported media.
+- Verify that the Automatic workflow works without foreground interaction.
+- Generate a verified Chromium installation ZIP.
+- Record its commit, checksum and download link.
+- Update JAPANESE_LEARNING_VALIDATION.md.
+- Update NEXT_UPDATE_SPEC.md.
+- Update CODEX_HANDOFF.md.
+
+Clearly distinguish verified behavior from behavior that still requires my personal testing.
+
+Provide me with concise instructions for validating Automatic mode in my actual Brave environment.
+
+Do not publish or replace a GitHub Release without explicit authorization.
+
+## 7. Begin immediately
+
+First investigate and fix the automatic response capture failure.
+
+Only after making meaningful progress on this critical issue, implement the mutually exclusive Image and Video export behavior.
+
+Avoid unrelated refactoring, interface redesign or feature additions.
+
+The objective is to deliver a stable final Chromium version of the extension.
