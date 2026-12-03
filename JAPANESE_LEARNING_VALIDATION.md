@@ -1,5 +1,19 @@
 # Japanese learning build validation
 
+## Post-submit ChatGPT routes
+
+Tested commit `26a1b92f279b335956944965b446c9e873d8ca8d`, [run 324](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47209939370). [Chromium installation ZIP](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47209939370/artifacts/15776839703), 26,378,079 bytes, SHA-256 `50f74cc643c72a03cd9302e7123a6c6849f0d58537974564983a15f21aca9b56`. Downloaded archive verified against the Actions digest. All 274 entries passed CRC, the packaged relay matched the Git source byte for byte, and the extracted package passed `python jp/check-package.py` (55 manifest references, HTML scripts, 12 dictionaries).
+
+| Check | Observed result |
+| --- | --- |
+| Before the fix | Project landing to its new thread raised the user's exact pathname error. A new thread could also briefly expose a completed historical reply. A separate delayed-response regression caught a detached composer being mistaken for an unsent prompt. |
+| Injected script and bridge | 19 relay tests passed. Cases include new and project threads, slug and trailing-slash normalization, multiple redirects, hydration with stale messages, missing user markup with a valid receipt, correlation without a response receipt, wrong receipts, a later user turn and unrelated navigation between polls. |
+| Installed headful Chromium and Brave 1.100.59 | The controlled ChatGPT tab used pushState and replaceState while the editor stayed in front. An incorrect sentence was rejected. A valid retry filled Translation and enabled Export. Controlled Gemini, preview, Manual clipboard import, offline readings and original capture identity also passed. |
+| Desktop Anki | AnkiConnect readback and Qt playback passed. Japanese and English scene Video each stored a single file with integrated audio. The existing Image/audio and duplicate-safe retry assertions passed. |
+| Limits | No authenticated ChatGPT or Gemini profile was exercised. The user's exact route sequence remains unconfirmed. The separate public cross-origin Stremio direct-player probe reported “Video is not supported” before capture. Fixture and deployed same-origin video checks passed. |
+
+Local checks used `node --experimental-strip-types tests/check-json-relay.mts ../stage` and the patched common command `./node_modules/.bin/jest --runInBand --silent components/japanese/Relay.test.ts components/japanese/Study.test.ts components/japanese/Panel.test.tsx anki/anki.test.ts settings/settings-provider.test.ts`. All 131 passed locally and in CI. The extension passed TypeScript, WXT and the package checker. Local headless Brave failed at its process-singleton socket before extension startup. The workflow ran the installed checks headfully in both browsers.
+
 ## Chromium update validation
 
 The verified package is from [`1c878c0`](https://github.com/oyayasu/asbplayer-clip-editor/commit/1c878c0452abeec1783d2b14eb16ec5133d81824), [GitHub Actions run 317](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47160019654). [Run 316](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47158437888) also passed on the preceding `0bb7d69` candidate.
