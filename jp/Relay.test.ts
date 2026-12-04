@@ -398,12 +398,12 @@ test('Gemini hydrates the submitted turn in a hidden infinite scroller and ignor
     let offset=0;
     Object.defineProperties(history,{
         clientHeight:{value:100},scrollHeight:{value:900},
-        scrollTop:{get:()=>offset,set:(y:number)=>{
-            offset=y;
-            if(history.querySelector('model-response'))return;
-            history.insertAdjacentHTML('beforeend','<model-response><message-content><code-block><pre>{"partial":true}</pre><pre hidden></pre></code-block></message-content><message-actions><copy-button><button aria-label="Copy"></button></copy-button></message-actions></model-response>');
-            history.querySelector('[hidden]')!.textContent=complete;
-        }}
+        scrollTop:{get:()=>offset,set:(y:number)=>{offset=y;}}
+    });
+    history.addEventListener('scroll',()=>{
+        if(!offset || history.querySelector('model-response'))return;
+        history.insertAdjacentHTML('beforeend','<model-response><message-content><code-block><pre>{"partial":true}</pre><pre hidden></pre></code-block></message-content><message-actions><copy-button><button aria-label="Copy"></button></copy-button></message-actions></model-response>');
+        history.querySelector('[hidden]')!.textContent=complete;
     });
     Object.defineProperty(document,'hidden',{configurable:true,value:true});
     try{

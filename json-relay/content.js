@@ -137,8 +137,13 @@ function revealGeminiTurn(user){
   const history=user.closest('infinite-scroller');
   for(const viewport of [history,history?.closest('.chat-history-scroll-container')]){
     if(!viewport || viewport.scrollHeight<=viewport.clientHeight)continue;
-    if(viewport.scrollHeight-viewport.clientHeight-viewport.scrollTop>1)
-      {viewport.scrollTop=viewport.scrollHeight;return true;}
+    if(viewport.scrollHeight-viewport.clientHeight-viewport.scrollTop>1){
+      viewport.scrollTop=viewport.scrollHeight;
+      // Hidden documents may postpone native scroll notifications until another
+      // rendering opportunity. Notify the viewport listener about the actual move.
+      viewport.dispatchEvent(new Event('scroll'));
+      return true;
+    }
     break;
   }
 }

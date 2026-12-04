@@ -71,6 +71,10 @@ def automatic_flow(ctx, page, frame, previews):
         '<model-response><message-content>old answer</message-content>'
         '<button aria-label="Copy response"></button></model-response>'))
     ai.goto('https://gemini.google.com/')
+    # The Chromium automation client can emulate a focused window on every tab.
+    # Exercise the page's actual visibility lifecycle for this background-only case.
+    ai_cdp=ctx.new_cdp_session(ai)
+    ai_cdp.send('Emulation.setFocusEmulationEnabled',{'enabled':False})
     ai.evaluate("""data=>{
         document.querySelector('button').onclick=()=>{
             const input=document.querySelector('.ql-editor');
@@ -93,9 +97,19 @@ def automatic_flow(ctx, page, frame, previews):
         };
     }""",sample)
     page.bring_to_front()
+    ai.wait_for_function('document.hidden',polling=200,timeout=5000)
     fill.click()
     expect(frame.get_by_role('button',name='Generating response…')).to_be_visible(timeout=10000)
-    expect(frame.get_by_role('textbox',name='Translation',exact=True)).to_have_value(sample['translation'],timeout=35000)
+    try:
+        expect(frame.get_by_role('textbox',name='Translation',exact=True)).to_have_value(sample['translation'],timeout=35000)
+    except AssertionError:
+        print('Gemini controlled fixture state:',ai.evaluate('''() => {
+            const viewport=document.querySelector('infinite-scroller');
+            return {hidden:document.hidden,offset:viewport.scrollTop,height:viewport.scrollHeight,
+                submitted:!!viewport.querySelector('user-query'),mounted:!!viewport.querySelector('model-response'),
+                complete:!!viewport.querySelector('button')};
+        }'''),flush=True)
+        raise
     assert ai.evaluate('window.promptData.sentence')==captured
     expect(export).to_be_enabled()
     card=frame.frame_locator('iframe[title="Japanese card preview"]')
