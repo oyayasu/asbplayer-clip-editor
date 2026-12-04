@@ -1,5 +1,6 @@
 """Optional installed-extension export checks for an explicitly named empty Anki profile."""
 import json
+import os
 import re
 from urllib.request import ProxyHandler, build_opener
 from playwright.sync_api import expect
@@ -86,13 +87,19 @@ def verify_export(frame, open_editor, message, data, profile):
         entry={'term':'take off','meanings':[{'definition':meaning,'partOfSpeech':'phrasal verb','ipa':'/teɪk ɔf/'}]}
         english.get_by_label('Paste AI JSON').fill(json.dumps({'version':2,'sentence':line,'entries':[entry]}))
         english.get_by_role('button',name='Import JSON',exact=True).click()
+        from next_browser import english_automatic,public_automatic
+        if os.getenv('JP_PUBLIC_AI')=='true':public_automatic(english)
+        automatic_meaning='Deixar o chão e começar a voar.'
+        english_automatic(english,{'version':2,'sentence':line,'entries':[
+            {**entry,'meanings':[{**entry['meanings'][0],'definition':automatic_meaning}]}]})
+        english.get_by_role('button',name='Manual',exact=True).click()
         button=english.get_by_role('button',name='Export',exact=True)
         button.click()
         expect(button).to_be_hidden(timeout=15000)
         [english_id]=anki('findNotes',query='note:"asbplayer Fluency Clean Unlimited v2"')
         [english_note]=anki('notesInfo',notes=[english_id])
         assert '[sound:' in english_note['fields']['Audio']['value'] and '<img' in english_note['fields']['Image']['value']
-        assert any(meaning in field['value'] for field in english_note['fields'].values())
+        assert any(automatic_meaning in field['value'] for field in english_note['fields'].values())
         assert {card['deckName'] for card in anki('cardsInfo',cards=english_note['cards'])}=={'English - Real Audio'}
         assert [(c['cardId'],c['reps'],c['due']) for c in anki('cardsInfo',cards=[c['cardId'] for c in reviewed])]==[
             (c['cardId'],c['reps'],c['due']) for c in reviewed]

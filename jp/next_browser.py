@@ -33,6 +33,7 @@ def automatic_flow(ctx, page, frame, previews):
         const reasoning=document.createElement('div');reasoning.className='markdown';reasoning.textContent='Thinking';article.append(reasoning);
         reply.className='markdown';const code=document.createElement('code');
         const pre=document.createElement('pre');const receipt=JSON.parse(document.querySelector('textarea').value.split('"_asbReceipt": ')[1].split(' as the LAST')[0]);
+        document.querySelector('textarea').value='';
         const raw=JSON.stringify({...window.reply,_asbReceipt:receipt});
         code.textContent=raw.slice(0,-1);pre.append(code);reply.append(pre);
         article.append(reply);document.body.append(article);
@@ -44,6 +45,11 @@ def automatic_flow(ctx, page, frame, previews):
     fill.click()
     expect(frame.get_by_role('alert').filter(has_text='sentence differs')).to_be_visible(timeout=35000)
     expect(export).to_be_disabled()
+    diagnostics=frame.locator('details').filter(has=frame.get_by_text('Relay diagnostics',exact=True))
+    diagnostics.locator('summary').click()
+    expect(diagnostics.locator('code')).to_contain_text('validation=study-failed')
+    expect(diagnostics.get_by_role('button',name='Copy diagnostics')).to_be_visible()
+    assert sample['sentence'] not in diagnostics.locator('code').inner_text()
     if previews: page.screenshot(path=previews/'editor-rejected.png')
     chat_translation='A resposta do projeto chegou.'
     ai.evaluate('(data)=>window.reply=data',{**sample,'translation':chat_translation})
@@ -59,8 +65,8 @@ def automatic_flow(ctx, page, frame, previews):
     frame.get_by_label('AI tab').select_option('gemini')
     ai=ctx.new_page()
     ai.route('https://gemini.google.com/**',lambda r:r.fulfill(content_type='text/html',body=
-        '<rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea>'
-        '<button aria-label="Send message">Send</button>'
+        '<input-area-v2><rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea>'
+        '<button aria-label="Send message">Send</button></input-area-v2>'
         '<model-response><message-content>old answer</message-content>'
         '<button aria-label="Copy response"></button></model-response>'))
     ai.goto('https://gemini.google.com/')
@@ -68,6 +74,7 @@ def automatic_flow(ctx, page, frame, previews):
         document.querySelector('button').onclick=()=>{
             const input=document.querySelector('.ql-editor');
             window.promptData=JSON.parse(input.innerText.split('Quoted DATA: ').pop());
+            input.replaceChildren();
             const turn=document.createElement('model-response');
             turn.innerHTML='<message-content><pre><code></code></pre></message-content>';
             const code=turn.querySelector('code');
@@ -263,3 +270,90 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture",english=False):
     expect(recorded).to_have_count(0)
     page.close()
 
+
+def english_automatic(frame, response):
+    """Use the installed English editor, public ChatGPT form shape and an optional private draft."""
+    page=frame.page
+    ai=page.context.new_page()
+    ai.route('https://chatgpt.com/**',lambda r:r.fulfill(content_type='text/html',body=
+        '<main><ol></ol></main><footer><form><textarea id="mobile-composer-prompt"></textarea>'
+        '<button type="button" aria-label="Start dictation"></button></form></footer>'))
+    ai.goto('https://chatgpt.com/')
+    try:
+        ai.evaluate("""data=>{
+          const form=document.querySelector('form'),input=form.querySelector('textarea');
+          input.value='private fixture draft';window.sends=0;
+          input.addEventListener('input',()=>{setTimeout(()=>{
+            if(!form.querySelector('[type=submit]')){const b=document.createElement('button');
+              b.type='submit';b.setAttribute('aria-label','Send message');form.append(b);}
+          },300);});
+          form.onsubmit=e=>{e.preventDefault();window.sends++;
+            const receipt=JSON.parse(input.value.split('"_asbReceipt": ')[1].split(' as the LAST')[0]);
+            input.value='';history.pushState({},'','/uc/example');
+            document.querySelector('ol').innerHTML='<li><section aria-label="DIL content"><p></p></section></li>';
+            document.querySelector('p').textContent=JSON.stringify({...data,_asbReceipt:receipt});};
+        }""",response)
+        page.bring_to_front()
+        frame.get_by_role('button',name='Automatic',exact=True).click()
+        fill=frame.get_by_role('button',name='Fill',exact=True)
+        fill.click()
+        expect(frame.get_by_text('already contains a draft',exact=False)).to_be_visible(timeout=20000)
+        frame.get_by_text('Relay diagnostics',exact=True).click()
+        diagnostic=frame.locator('details[open] code').filter(has_text='draft-protected')
+        expect(diagnostic).to_be_visible()
+        assert 'private fixture draft' not in diagnostic.inner_text() and ai.evaluate('window.sends')==0
+        expect(ai.locator('textarea')).to_have_value('private fixture draft')
+        ai.evaluate("document.querySelector('textarea').value=''")
+        fill.click()
+        expect(frame.get_by_text('Definitions filled automatically.',exact=False)).to_be_visible(timeout=25000)
+        assert ai.evaluate('window.sends')==1 and page.evaluate('!document.hidden')
+        expect(frame.get_by_role('button',name='Export',exact=True)).to_be_enabled()
+        print('PASS installed English Fill protected a draft, recovered, submitted once and populated the editor from a background /uc/ reply.',flush=True)
+    finally:
+        ai.close()
+
+def public_automatic(frame):
+    """Opt-in single Fill per deployed provider in a disposable profile with a synthetic English capture."""
+    page=frame.page
+    frame.get_by_role('button',name='Automatic',exact=True).click()
+    for provider,url in [('ChatGPT','https://chatgpt.com/'),('Gemini','https://gemini.google.com/app')]:
+        ai=page.context.new_page()
+        started=False
+        try:
+            resp=ai.goto(url,wait_until='domcontentloaded',timeout=20000)
+            if resp is None or resp.status>=400:
+                print('PUBLIC',provider,'unverified: page unavailable',resp.status if resp else 'no status',flush=True)
+                continue
+            # Do not sign in, interact with a challenge, enable apps, or accept provider terms.
+            editor=ai.locator('textarea:visible,[contenteditable="true"]:visible').first
+            try: editor.wait_for(timeout=10000)
+            except BrowserTimeout:
+                print('PUBLIC',provider,'unverified: no public composer',flush=True)
+                continue
+            if ai.locator('[aria-modal="true"]:visible,dialog[open]:visible').count():
+                print('PUBLIC',provider,'unverified: provider requires an interaction',flush=True)
+                continue
+            page.bring_to_front()
+            frame.get_by_role('combobox',name='AI tab').click()
+            frame.get_by_role('option',name=provider,exact=True).click()
+            fill=frame.get_by_role('button',name='Fill',exact=True)
+            fill.click();started=True
+            done=frame.get_by_text('Definitions filled automatically.',exact=False)
+            failed=frame.get_by_text('Relay diagnostics',exact=True)
+            done.or_(failed).first.wait_for(timeout=75000)
+            if done.is_visible():
+                expect(frame.get_by_role('button',name='Export',exact=True)).to_be_enabled()
+                assert page.evaluate('!document.hidden')
+                print('PUBLIC',provider,'PASS background Fill, English validation, field update and Export readiness',flush=True)
+            else:
+                failed.click()
+                print('PUBLIC',provider,'unverified:',frame.locator('details[open] code').inner_text(),flush=True)
+        except BrowserError:
+            print('PUBLIC',provider,'unverified: navigation or editor wait did not complete',flush=True)
+        finally:
+            ai.close()
+            if started:
+                expect(frame.get_by_role('button',name='Fill',exact=True)).to_be_enabled(timeout=25000)
+    frame.get_by_role('combobox',name='AI tab').click()
+    frame.get_by_role('option',name='ChatGPT',exact=True).click()
+    frame.get_by_role('button',name='Manual',exact=True).click()

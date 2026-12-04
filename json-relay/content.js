@@ -10,15 +10,11 @@ const PROFILES = {
       'div.ProseMirror[contenteditable="true"][data-composer-markdown]',
       'div.ProseMirror[contenteditable="true"][role="textbox"]',
       '#prompt-textarea[contenteditable="true"]',
-      '#prompt-textarea',
+      'textarea#prompt-textarea', 'textarea#mobile-composer-prompt',
       'form div[contenteditable="true"][role="textbox"]',
       'textarea[name="prompt"]'
     ],
-    send: [
-      'form button[type="submit"]','button[data-composer-submit]','#composer-submit-button',
-      'button[data-testid="send-button"]','button[aria-label="Send prompt"]',
-      'button[aria-label="Enviar mensagem"]','button[aria-label*="Send" i]'
-    ],
+    send: '[data-composer-submit],#composer-submit-button,[data-testid="send-button"],[data-testid="composer-submit-button"]',
     reply: [
       'div[data-content-search-unit-key$=":assistant"] div[data-markdown-text-style="assistant-message"]',
       'div[data-markdown-text-style="assistant-message"]',
@@ -30,7 +26,7 @@ const PROFILES = {
       '[data-turn="assistant"]','[data-role="assistant"]','[data-testid="assistant-message"]',
       '[data-content-search-unit-key$=":assistant"]'
     ],
-    stop: ['button[data-testid="stop-button"]','button[aria-label="Stop generating"]','button[aria-label*="Stop" i]','button[aria-label*="Interromper" i]'],
+    stop: ['button[data-testid="stop-button"]','button[aria-label="Stop generating"]','button[aria-label="Stop streaming" i]','button[aria-label="Interromper geração" i]','button[aria-label="Parar de gerar" i]'],
     complete: ['button[data-testid="copy-turn-action-button"]','button[aria-label="Copy message"]','button[aria-label="Copiar mensagem"]','button[aria-label*="Copy message" i]']
   },
   gemini: {
@@ -42,22 +38,18 @@ const PROFILES = {
       'rich-textarea [contenteditable="true"]',
       'input-area-v2 [contenteditable="true"]'
     ],
-    send: [
-      'button[aria-label="Send message"]','button[aria-label="Enviar mensagem"]',
-      'button[aria-label*="Send" i]','button[aria-label*="Enviar" i]',
-      'button.send-button','.send-button','button[type="submit"]'
-    ],
+    send: 'button.send-button,[data-test-id="send-button"],[data-testid="send-button"]',
     reply: [
       'model-response message-content','message-content',
       'model-response .response-content','model-response .model-response-text','model-response','[data-test-id="model-response"]'
     ],
-    stop: ['button[aria-label*="Stop response" i]','button[aria-label*="Stop" i]','button[aria-label*="Interromper" i]'],
+    stop: ['button[aria-label*="Stop response" i]','button[aria-label="Stop streaming" i]','button[aria-label="Interromper geração" i]','button[aria-label="Parar de gerar" i]'],
     complete: ['button[aria-label*="copy response" i]', 'button[aria-label*="copiar resposta" i]', 'copy-button button']
   }
 };
 const GENERIC = {
   input:['textarea[placeholder]','div[contenteditable="true"][role="textbox"]','[role="textbox"][contenteditable="true"]','div[contenteditable="true"]','textarea'],
-  send:['button[data-testid="send-button"]','button[aria-label="Send message"]','button[aria-label="Enviar mensagem"]','button[aria-label="Send"]','button[aria-label="Enviar"]','button[type="submit"]'],
+  send: '[data-testid="send-button"]',
   reply:['[data-message-author-role="assistant"] .markdown','[data-message-author-role="assistant"]','[data-testid="assistant-message"]','[data-role="assistant"]','.assistant-message','article .markdown','.markdown'],
   stop:['button[data-testid="stop-button"]','button[aria-label="Stop generating"]'],
   complete:[]
@@ -73,21 +65,13 @@ function profile() {
   return { id:'generic', ...GENERIC };
 }
 function usable(node) {
-  if (!node || !node.isConnected || node.closest('[aria-hidden="true"],[hidden]')) return false;
+  if (!node || !node.isConnected || node.closest('[aria-hidden="true"],[hidden],[inert]')) return false;
+  if (typeof node.checkVisibility === 'function' && !node.checkVisibility({visibilityProperty:true})) return false;
   const style = getComputedStyle(node);
   return style.display !== 'none' && style.visibility !== 'hidden';
 }
 function list(config, field) {
   return [...(config[field] || []), ...(config.id === 'generic' ? [] : GENERIC[field] || [])];
-}
-function nodesFor(config, field, visibleOnly=true) {
-  for (const selector of list(config, field)) {
-    let nodes=[];
-    try { nodes=[...document.querySelectorAll(selector)]; } catch { continue; }
-    if (visibleOnly) nodes=nodes.filter(usable);
-    if (nodes.length) return {nodes,selector};
-  }
-  return {nodes:[],selector:''};
 }
 const userSelector='user-query,[data-message-author-role="user"],[data-turn="user"],[data-role="user"],[data-content-search-unit-key$=":user"]';
 const turnSelector='[data-turn="assistant"],article,[data-testid^="conversation-turn-"],model-response,[data-test-id="model-response"]';
@@ -131,19 +115,21 @@ function responseText(turn) {
   if(objects.length>1 && objects.every(v=>v.trim()===objects[0].trim()))return objects[0].trim();
   return (objects.length?objects:pieces).join('\n').trim();
 }
-function hasReceipt(text,id){
-  // A request-specific acknowledgement is useful when the site exposes no end-of-turn UI.
-  if(!text.includes(id))return false;
-  try {
-    const value=JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/gi,''));
-    return Object.keys(value).at(-1)==='_asbReceipt' && value._asbReceipt===id;
-  }catch{return false;}
+function receiptOf(text){
+  // The transport marker is only evidence of ownership/completion. Study validation belongs to the editor.
+  if(!text.includes('"_asbReceipt"'))return;
+  const start=text.indexOf('{'),end=text.lastIndexOf('}');
+  if(start<0 || end<start)return;
+  try{
+    const obj=JSON.parse(text.slice(start,end+1));
+    return {id:obj._asbReceipt,last:Object.keys(obj).at(-1)==='_asbReceipt'};
+  }catch{return;}
 }
 // Keep conversation IDs in this document only. Diagnostics use route shapes.
 function chatRoute(path) {
   const normalized=path.replace(/\/+$/,'');
   if(!normalized || normalized==='/app')return {kind:'home'};
-  const direct=/^\/c\/([^/]+)$/.exec(normalized);
+  const direct=/^\/(?:c|uc)\/([^/]+)$/.exec(normalized);
   if(direct)return {kind:'conversation',thread:direct[1]};
   const scoped=/^\/g\/(g-[^/]+)(?:\/project|\/c\/([^/]+))?$/.exec(normalized);
   if(!scoped)return {kind:'other'};
@@ -156,21 +142,115 @@ function chatRoute(path) {
   return {kind:scoped[2]?'scoped-conversation':'scoped-home',scope,thread:scoped[2]};
 }
 
-function chooseInput(config) { return nodesFor(config,'input').nodes.at(-1) || null; }
-function chooseSend(config,input) {
-  const scope=input?.closest('form, input-area-v2, [data-composer-root], .input-area-container');
-  if(scope){
-    for(const selector of list(config,'send')){
-      let local=[];try{local=[...scope.querySelectorAll(selector)];}catch{continue;}
-      const enabled=local.filter(usable).find(el=>!el.disabled&&el.getAttribute('aria-disabled')!=='true');
-      if(enabled)return enabled;
-    }
+const composerScope='form,[data-composer-root],[data-testid="composer"],input-area-v2,.input-area-container,input-container';
+const editing='textarea,[contenteditable="true"],[contenteditable="plaintext-only"]';
+function owner(input){
+  return input.form || input.closest(composerScope);
+}
+function chooseInput(config){
+  if(Array.from(document.querySelectorAll('dialog[open],[aria-modal="true"]')).some(usable))return null;
+  for(const selector of list(config,'input')){
+    const eligible=Array.from(document.querySelectorAll(selector)).filter(el=>
+      el.matches(editing) && usable(el) && !el.disabled && !el.readOnly &&
+      !el.closest('[role="search"],[role="dialog"],dialog,nav,aside,'+userSelector+','+authorSelector));
+    const candidates=eligible.filter(el=>config.input.includes(selector) ||
+      el.closest('[data-composer-root],[data-testid="composer"],input-area-v2,.input-area-container') ||
+      (owner(el) && submission(config,el).semantic));
+    if(candidates.length===1)return candidates[0];
+    if(candidates.includes(document.activeElement))return document.activeElement;
+    if(candidates.length>1)return null;
   }
-  const candidates=nodesFor(config,'send').nodes;
-  return candidates.find(el=>!el.disabled&&el.getAttribute('aria-disabled')!=='true') || candidates[0] || null;
+  return null;
+}
+const sendName=/^(?:send(?: (?:a |the )?(?:message|prompt|request))?|enviar(?: (?:mensagem|mensaje|solicitud))?|envoyer(?: le message)?|senden|invia|送信(?:する)?|メッセージを送信|发送|傳送)(?:\s*[(（].*[)）])?$/iu;
+const otherAction=/voice|dictat|microphone|ditar|voz|stop|parar|interromper|cancel|share|compartilh|attach|upload|audio|音声|停止/i;
+function submission(config,input){
+  const form=input.form || input.closest('form');
+  const scope=owner(input);
+  const controls=new Set(scope?.querySelectorAll('button,input[type="submit"],[role="button"]') || []);
+  if(form)for(const el of form.elements)if(el.matches('button,input[type="submit"]'))controls.add(el);
+  const choices=[];
+  for(const el of controls){
+    if(!usable(el) || el.closest('[role="menu"],[role="dialog"],nav,aside') || (el.form && el.form!==form))continue;
+    const name=(el.getAttribute('aria-label') || el.title || el.textContent || '').trim();
+    if(otherAction.test(name) || el.matches('[aria-haspopup="menu"]'))continue;
+    const semantic=el.matches(config.send) || sendName.test(name);
+    const native=!!form && el.form===form && el.getAttribute('type')==='submit';
+    if(semantic || native)choices.push({el,kind:semantic?'send-control':'form-button',semantic});
+  }
+  const enabled=choices.filter(({el})=>!el.matches(':disabled,[aria-disabled="true"]'));
+  const preferred=enabled.filter(choice=>choice.semantic);
+  const best=preferred.length?preferred:enabled;
+  return {semantic:choices.some(choice=>choice.semantic),button:best.length===1?best[0].el:null,kind:best.length===1?best[0].kind:
+    best.length>1?'ambiguous':choices.length?'disabled':'absent'};
+}
+function sameText(a,b){
+  const normalize=v=>v.replace(/\r\n?/g,'\n').replace(/\n+/g,'\n').replace(/\u00a0/g,' ').trim();
+  return normalize(a)===normalize(b);
+}
+function composerKind(el){
+  return el instanceof HTMLTextAreaElement?'textarea':'contenteditable';
+}
+async function prepare(config,prompt,diagnostic){
+  const started=Date.now(),path=location.pathname;
+  let input,inserted,verifiedAt;
+  const pause=()=>new Promise(resolve=>{
+    const wake=()=>{clearTimeout(timer);checkNow=undefined;resolve();};
+    const timer=setTimeout(wake,200);checkNow=wake;
+  });
+  try{
+    while(Date.now()-started<12_000){
+      if(location.pathname!==path)throw Error('The AI tab navigated before submission. Press Fill in the intended conversation.');
+      if(isBusy(config))throw Error('Wait for the current AI response to finish before using Fill.');
+      const current=chooseInput(config);
+      if(!current){await pause();continue;}
+      if(current!==input){
+        if(input)diagnostic.remounts++;
+        input=current;verifiedAt=undefined;
+        diagnostic.composer=composerKind(input);
+      }
+      const value=fieldText(input);
+      if(!sameText(value,prompt)){
+        if(value.trim()){
+          diagnostic.insertion=inserted===input?'changed':'draft-protected';
+          throw Error(inserted===input?'The prompt changed before submission. The composer was left intact.':'The AI composer already contains a draft. Save or clear it, then press Fill.');
+        }
+        if(inserted===input){diagnostic.insertion='cleared';throw Error('The AI editor cleared the prompt before submission.');}
+        diagnostic.stage='insertion';
+        diagnostic.insertion='attempted';
+        inserted=input;fill(input,prompt);
+        await pause();continue;
+      }
+      verifiedAt??=Date.now();
+      diagnostic.insertion='verified';diagnostic.stage='submission';
+      const {button,kind}=submission(config,input);
+      diagnostic.control=kind;
+      if(button)return {input,method:kind,dispatch:()=>{
+        if(submission(config,input).button!==button)throw Error('The send control changed before submission. Press Fill to retry.');
+        button.click();
+      }};
+      // Enter is delegated to this provider's composer handler. Never retry an ambiguous dispatch.
+      if(kind==='absent' && Date.now()-verifiedAt>=3000 && config.input.some(sel=>input.matches(sel))){
+        return {input,method:'composer-enter',dispatch:()=>{
+          input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));
+          input.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}));
+        }};
+      }
+      await pause();
+    }
+    throw Error(!input?'No editable message composer was found in the selected AI conversation.':
+      diagnostic.control==='disabled'?'The AI site kept its send control disabled.':
+      'No unambiguous submission control became available in the message composer.');
+  }catch(error){
+    // No dispatch has happened. Remove only our exact text, still in the same live editor.
+    if(inserted && inserted===chooseInput(config) && sameText(fieldText(inserted),prompt)){
+      try{fill(inserted,'');}catch{/* Keep the text available if the editor refused the cleanup. */}
+    }
+    throw error;
+  }finally{checkNow=undefined;}
 }
 function isBusy(config) {
-  return nodesFor(config,'stop').nodes.some(el=>!el.disabled&&el.getAttribute('aria-disabled')!=='true');
+  return Array.from(document.querySelectorAll(config.stop.join(','))).some(el=>usable(el) && !el.matches(':disabled,[aria-disabled="true"]'));
 }
 function isComplete(config,node) {
   const turn=turnOf(node);
@@ -190,31 +270,21 @@ function nativeSetValue(el,message) {
   el.dispatchEvent(new Event('change',{bubbles:true}));
 }
 function selectAll(el){
-  el.focus();const selection=getSelection(),range=document.createRange();
+  el.focus({preventScroll:true});const selection=getSelection(),range=document.createRange();
   range.selectNodeContents(el);selection.removeAllRanges();selection.addRange(range);
 }
-function insertLinewise(el,message){
-  selectAll(el);
-  const lines=String(message).replace(/\r\n/g,'\n').split('\n');
-  for(let i=0;i<lines.length;i++){
-    if(i){let ok=false;try{ok=document.execCommand('insertLineBreak',false);}catch{}if(!ok)try{document.execCommand('insertParagraph',false);}catch{}}
-    if(lines[i])try{document.execCommand('insertText',false,lines[i]);}catch{return false;}
-  }
-  return true;
-}
 function fill(el,message){
-  if(!el)throw Error('Message field not found in the selected AI tab.');
-  el.focus();
-  if(el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement){nativeSetValue(el,message);return;}
-  if(!(el.isContentEditable||el.getAttribute('contenteditable')==='true'))throw Error('The detected AI input is not editable.');
+  if(el instanceof HTMLTextAreaElement){nativeSetValue(el,message);return;}
   selectAll(el);
-  let ok=false;try{ok=document.execCommand('insertText',false,message);}catch{}
-  if(!ok)ok=insertLinewise(el,message);
-  if(!ok)throw Error('The AI editor refused the prompt text.');
-  el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:null}));
+  // Use the editor's normal editing transaction so controlled editors update their model.
+  try{document.execCommand(message?'insertText':'delete',false,message);}catch{}
+  if(!message || !el.isConnected || sameText(fieldText(el),message))return;
+  if(!fieldText(el).trim() && typeof DataTransfer==='function'){
+    const data=new DataTransfer();data.setData('text/plain',message);
+    el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
+  }
 }
-
-async function perform(prompt,requestId) {
+async function perform(prompt,requestId,diagnostic) {
   if(active)throw Error('This AI tab is already processing a request.');
   active=true;
   const config=profile();
@@ -226,17 +296,10 @@ async function perform(prompt,requestId) {
     const baselineNodes=new Set(before);
     const previousTexts=new Set(before.map(responseText).filter(Boolean));
     const previousIds=new Set(before.map(messageId).filter(Boolean));
-    const input=chooseInput(config);
-    fill(input,prompt);
-    await sleep(500);
-
-    let button=chooseSend(config,input);
-    const buttonDeadline=Date.now()+7000;
-    while((!button||button.disabled||button.getAttribute('aria-disabled')==='true')&&Date.now()<buttonDeadline){
-      await sleep(250);button=chooseSend(config,input);
-    }
-    if(!button)throw Error('Send button not found in the selected AI tab.');
-    if(button.disabled||button.getAttribute('aria-disabled')==='true')throw Error('The AI site did not enable its send button.');
+    const {input,dispatch,method}=await prepare(config,prompt,diagnostic);
+    // Recheck after the async handoff; another render or a keystroke can replace our target.
+    if(input!==chooseInput(config) || !sameText(fieldText(input),prompt))
+      throw Error('The composer changed just before submission. Press Fill to retry.');
 
     const initialPath=location.pathname;
     let path=initialPath;
@@ -265,6 +328,7 @@ async function perform(prompt,requestId) {
           (!scope || !next.scope || scope===next.scope)
         : path===initialPath && ['/','/app','/app/'].includes(initialPath);
       transitions++;
+      diagnostic.route=route.kind+'>'+next.kind+(allowed?' accepted':' rejected');
       console.info('[ASB relay]',requestId.slice(0,8),config.id,'route',transitions,route.kind,next.kind,
         allowed?'observing':'rejected');
       if(!allowed)routeError='Conversation changed after submission. Retry from the current conversation.';
@@ -281,8 +345,13 @@ async function perform(prompt,requestId) {
     // An SPA can replace several history entries between observer/poll ticks.
     globalThis.navigation?.addEventListener('currententrychange',observePath);
     try{
-      button.click();
-      if(requestId)void chrome.runtime.sendMessage({action:'ASB_RELAY_SENT',requestId}).catch(()=>{});
+      diagnostic.method=method;diagnostic.stage='confirmation';diagnostic.ack='unconfirmed';
+      dispatch();
+      function confirm(reason){
+        if(diagnostic.ack!=='unconfirmed')return;
+        diagnostic.ack=reason;diagnostic.stage='response';
+        void chrome.runtime.sendMessage({action:'ASB_RELAY_SENT',requestId}).catch(()=>{diagnostic.messaging='progress-unavailable';});
+      }
       while(Date.now()-started<12*60_000){
         observePath();
         if(routeError)throw Error(routeError);
@@ -291,7 +360,12 @@ async function perform(prompt,requestId) {
         const users=Array.from(document.querySelectorAll(userSelector));
         const latestUser=users.at(-1);
         const ourPrompt=latestUser?.textContent?.includes(requestId);
-        if(streaming && (!needsCorrelation || ourPrompt))sawBusy=true;
+        if(ourPrompt)confirm('user-turn');
+        if(streaming && (!needsCorrelation || ourPrompt)){
+          sawBusy=true;
+          if(!fieldText(input).trim())confirm('cleared-and-generating');
+        }
+        if(streaming)diagnostic.generation='streaming';
         const otherUser=latestUser && !ourPrompt && !userNodes.has(latestUser) && !userTexts.has(latestUser.textContent);
         const superseded=latestUser && !ourPrompt && users.some(node=>node.textContent.includes(requestId));
         if(superseded || (otherUser && !needsCorrelation))
@@ -310,7 +384,9 @@ async function perform(prompt,requestId) {
           if(existing && turn!==before.at(-1))continue;
           const value=responseText(turn);
           if(!value || previousTexts.has(value) && !ourPrompt)continue;
-          const receipt=hasReceipt(value,requestId);
+          const marker=receiptOf(value);
+          if(marker?.id!==undefined && marker.id!==requestId)continue;
+          const receipt=marker?.id===requestId && marker.last;
           if(needsCorrelation && !receipt && (!ourPrompt || previousTexts.has(value) || value.includes('"_asbReceipt"')))continue;
           if(value.includes('"_asbReceipt"') && !value.includes(requestId))continue;
           if(!existing||receipt)fresh.push({turn,id,value,receipt});
@@ -318,18 +394,21 @@ async function perform(prompt,requestId) {
         if(!fresh.length){
           // Unknown provider layout: the complete, unguessable receipt can identify a reply even
           // when no recognized author container exists. Never scrape an uncorrelated page-wide answer.
-          const candidates=document.querySelectorAll('main pre,main .markdown,main .cm-content,[role="main"] pre');
+          const candidates=document.querySelectorAll('main pre,main .markdown,main .cm-content,main section[aria-label="DIL content"],[role="main"] pre');
           for(const n of candidates){
             if(n.closest(userSelector+',form,[contenteditable="true"]') || !n.textContent.includes(requestId))continue;
             const turn=turnOf(n);
             const value=responseText(turn);
             if(!afterUser(turn))continue;
-            if(hasReceipt(value,requestId) && !fresh.some(v=>v.value===value))fresh.push({turn,id:requestId,value,receipt:true});
+            const marker=receiptOf(value);
+            if(marker?.id===requestId && marker.last && !fresh.some(v=>v.value===value))fresh.push({turn,id:requestId,value,receipt:true});
           }
         }
         if(fresh.length>1)throw Error('Multiple assistant responses appeared after submission. Use Paste JSON for the intended response.');
         if(fresh.length){
           const {turn,id,value,receipt}=fresh[0];
+          confirm(receipt?'reply-receipt':'assistant-turn');
+          diagnostic.response=receipt?'matched-receipt':'assistant-turn';
           if(candidate && candidate!==turn && turnKey && id && turnKey!==id)
             throw Error('Assistant response identity changed after submission. Use Paste JSON.');
           candidate=turn;turnKey=id||turnKey;saw=true;
@@ -338,16 +417,19 @@ async function perform(prompt,requestId) {
               !!turn.querySelector('[aria-busy="true"],[data-is-streaming="true"],[data-message-status="streaming"]');
           if(inFlight)sawBusy=true;
           evidence=isComplete(config,turn)?'turn-action':receipt?'request-receipt':sawBusy?'generation-ended':'';
+          diagnostic.completion=inFlight?'streaming':evidence||'unconfirmed';
           if(!inFlight && evidence && Date.now()-changed>=2000){
+            diagnostic.stage='collected';diagnostic.extraction='delivered';
             console.info('[ASB relay]',requestId.slice(0,8),config.id,'response collected',evidence);
             return latest;
           }
         }
-        if(!saw && !ourPrompt && Date.now()-started>14000 && usable(input) && fieldText(input).trim()===prompt.trim())
-          throw Error('Prompt remains in the composer. Submission was not confirmed.');
+        if(diagnostic.ack==='unconfirmed' && Date.now()-started>14000 && usable(input) && sameText(fieldText(input),prompt))
+          throw Error('Submission was not confirmed. The prompt is still in the composer. No second submission was attempted.');
         await nextChange();
       }
-      const stage=saw?'Assistant response detected; completion unconfirmed.':'Prompt submitted; no matching assistant response detected.';
+      const stage=saw?'Assistant response detected; completion unconfirmed.':diagnostic.ack==='unconfirmed'?
+        'Submission could not be confirmed.':'Prompt submitted; no matching assistant response detected.';
       throw Error(stage+' Visible tab: '+!document.hidden+'. Generation indicator seen: '+sawBusy+'.');
     }finally{
       globalThis.navigation?.removeEventListener('currententrychange',observePath);
@@ -356,28 +438,36 @@ async function perform(prompt,requestId) {
   } finally { active=false; }
 }
 
+function report(current,message){
+  const result=current.result || {ok:true,pending:true};
+  if(!message.includeDiagnostics)return result;
+  return {...result,diagnostics:Object.entries(current.diagnostic).map(([k,v])=>k+'='+v).join(' ')};
+}
 let job;
 chrome.runtime.onMessage.addListener((message,_sender,reply)=>{
   if(message?.namespace!=='asb-json-relay')return;
-  if(message.action==='PING'){reply({ok:true,provider:profile().id});return;}
+  if(message.action==='PING'){reply({ok:true,provider:profile().id,composer:!!chooseInput(profile()),busy:active});return;}
   const id=message.requestId;
   if(!id || typeof id!=='string')return;
   if(message.action==='STATUS'){
     // A message from the editor is also a clock tick when a hidden tab throttles timers.
     if(job?.id===id)checkNow?.();
-    reply(job?.id===id ? job.result||{ok:true,pending:true} : {ok:false,error:'Response delivery interrupted: the AI document or request changed.'});
+    reply(job?.id===id ? report(job,message) : {ok:false,error:'Response delivery interrupted: the AI document or request changed.'});
     return;
   }
   if(message.action==='RUN'){
-    if(job?.id===id){reply(job.result||{ok:true,pending:true});return;}
+    if(job?.id===id){reply(report(job,message));return;}
     if(active){reply({ok:false,error:'This AI tab is processing another request.'});return;}
-    const current={id,result:null};
+    const current={id,result:null,diagnostic:{provider:profile().id,request:id.slice(0,8).replace(/[^a-z0-9-]/gi,'_'),
+      stage:'composer',composer:'missing',remounts:0,insertion:'pending',control:'unknown',method:'none',ack:'none',
+      route:'unchanged',generation:'idle',response:'none',completion:'none',extraction:'pending',messaging:'connected'}};
+
     job=current;
     const prompt='For this request, append "_asbReceipt": "'+id+'" as the LAST top-level property in your completed JSON object.\n'+String(message.prompt||'');
-    perform(prompt,id).then(response=>{current.result={ok:true,response};},
+    perform(prompt,id,current.diagnostic).then(response=>{current.result={ok:true,response};},
       error=>{current.result={ok:false,error:'['+profile().id+' '+id.slice(0,8)+'] '+error.message};})
       .finally(()=>setTimeout(()=>{if(job===current)job=undefined;},120000));
-    reply({ok:true,pending:true});
+    reply(report(current,message));
   }
 });
 })();

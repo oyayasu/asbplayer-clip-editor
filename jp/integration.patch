@@ -137,7 +137,7 @@ index c1ca2726..ded93a6a 100644
 +  onLanguageChange?: (language:CardExplanationLanguage)=>void;
    sentence: string;
    entries: VocabularyEntry[];
-   request?: (input: { provider: string; prompt: string }) => Promise<{ ok: boolean; response?: string; error?: string }>;
+   request?: (input: { provider: string; prompt: string; requestId?: string }) => Promise<RelayReply>;
 @@ -21,7 +23,7 @@ interface Props {
  }
  const normalize = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -402,7 +402,7 @@ index 3d864f3c..2e114ff4 100755
 +                        }
                          case 'json-relay': {
                              const relayMessage = message as any;
-                             let relayResult; try { relayResult = await browser.runtime.sendMessage({
+                             let relayResult; let lastDiagnostics='stage=editor-bridge'; try { relayResult = await browser.runtime.sendMessage({
 diff --git a/extension/src/controllers/subtitle-controller.ts b/extension/src/controllers/subtitle-controller.ts
 index 6dba21ed..7b650f9f 100755
 --- a/extension/src/controllers/subtitle-controller.ts
@@ -479,7 +479,7 @@ index b405f62c..ec4336c4 100644
 +                        }
                          case 'json-relay': {
                              const relayMessage = message as any;
-                             let relayResult; try { relayResult = await browser.runtime.sendMessage({
+                             let relayResult; let lastDiagnostics='stage=editor-bridge'; try { relayResult = await browser.runtime.sendMessage({
 diff --git a/extension/src/entrypoints/background.ts b/extension/src/entrypoints/background.ts
 index 8d9d8cec..faf0b459 100755
 --- a/extension/src/entrypoints/background.ts

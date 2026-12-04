@@ -20,7 +20,7 @@ const mobileOverlayController = read('extension/src/controllers/mobile-video-ove
 
 assert(!panel.includes('chrome.runtime'));
 assert(panel.includes('request?:'));
-assert(panel.includes('await request({ provider, prompt })'));
+assert(panel.includes('await request({ provider, prompt, requestId })'));
 assert(!panel.includes('<MenuItem value="claude">Claude</MenuItem>'));
 assert(panel.includes("saved === 'gemini' ? 'gemini' : 'chatgpt'"));
 assert(dialog.includes('jsonRelayRequest?:'));

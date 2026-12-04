@@ -8,6 +8,7 @@ const write=(p,s)=>fs.writeFileSync(path.join(root,p),s);
 const replace=(s,a,b,label)=>{if(!s.includes(a))throw Error('JSON relay patch: '+label+' anchor not found');return s.replace(a,b);};
 fs.mkdirSync(path.join(root,'extension/public/json-relay'),{recursive:true});
 fs.copyFileSync('json-relay/content.js',path.join(root,'extension/public/json-relay/content.js'));
+fs.copyFileSync('json-relay/RelayDiagnostics.tsx',path.join(root,'common/components/RelayDiagnostics.tsx'));
 fs.copyFileSync('JsonRelayBackground.ts',path.join(root,'extension/src/services/json-relay-background.ts'));
 
 {
@@ -133,12 +134,13 @@ for (const f of ['extension/src/controllers/anki-ui-controller.ts','extension/sr
  const relayCase=[
  "                        case 'json-relay': {",
  "                            const relayMessage = message as any;",
- "                            let relayResult; try { relayResult = await browser.runtime.sendMessage({",
+ "                            let relayResult; let lastDiagnostics='stage=editor-bridge'; try { relayResult = await browser.runtime.sendMessage({",
  "                                action: 'ASB_JSON_RELAY_RUN',",
  "                                provider: relayMessage.provider, requestId: relayMessage.requestId,",
  "                                prompt: relayMessage.prompt,",
  "                            });",
  "                            const ticket = relayResult;",
+ "                            lastDiagnostics=ticket?.diagnostics || lastDiagnostics;",
  "                            const until = Date.now()+780_000;",
  "                            let interruptions=0;",
  "                            while (relayResult?.pending && Date.now()<until) {",
@@ -146,6 +148,7 @@ for (const f of ['extension/src/controllers/anki-ui-controller.ts','extension/sr
  "                                try {",
  "                                    relayResult=await browser.runtime.sendMessage({action:'ASB_RELAY_RESULT',tabId:ticket.tabId,requestId:ticket.requestId,provider:relayMessage.provider});",
  "                                    if(!relayResult || relayResult.interrupted)throw Error('Result channel unavailable');",
+ "                                    lastDiagnostics=relayResult.diagnostics || lastDiagnostics;",
  "                                    interruptions=0;",
  "                                } catch {",
  "                                    if(++interruptions>=4)throw Error('Response delivery interrupted between the AI tab and editor. Check that the AI tab is still open.');",
@@ -153,7 +156,7 @@ for (const f of ['extension/src/controllers/anki-ui-controller.ts','extension/sr
  "                                }",
  "                            }",
  "                            if(relayResult?.pending)throw Error('Response delivery timed out after submission.');",
- "                            } catch(e) {relayResult={ok:false,error:e instanceof Error?e.message:'Response delivery failed.'};}",
+ "                            } catch(e) {relayResult={ok:false,error:'Response delivery interrupted between the AI tab and editor. Check the AI conversation before retrying.',diagnostics:lastDiagnostics+' bridge=interrupted'};}",
  "                            client.sendMessage({ ...relayResult, messageId: relayMessage.messageId });",
  "                            return;",
  "                        }",

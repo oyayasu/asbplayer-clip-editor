@@ -6,9 +6,9 @@ function provider(location={hostname:'chatgpt.com',pathname:'/c/test'}, globals=
     let receive!:Function;
     const runtime={onMessage:{addListener:(listener:Function)=>{receive=listener;}},sendMessage:async()=>({})};
     new Function('chrome','location','globalThis',source)({runtime},location,globals);
-    return (action:string,requestId:string,prompt='test prompt')=>{
+    return (action:string,requestId:string,prompt='test prompt',includeDiagnostics=false)=>{
         let answer:any;
-        receive({namespace:'asb-json-relay',action,requestId,prompt},{},(value:any)=>{answer=value;});
+        receive({namespace:'asb-json-relay',action,requestId,prompt,includeDiagnostics},{},(value:any)=>{answer=value;});
         return answer;
     };
 }
@@ -242,4 +242,128 @@ test('project initialization can replace the composer long before a background r
     expect(run('STATUS',id)).toEqual({ok:true,pending:true});
     await jest.advanceTimersByTimeAsync(8000);
     expect(run('STATUS',id).response).toBe(JSON.stringify({_asbReceipt:id}));
+});
+
+test('a private draft is preserved; a later explicit Fill can send from a cleared composer',async()=>{
+    const run=provider(),input=document.querySelector('textarea')!;
+    input.value='private unfinished sentence';
+    let clicks=0;
+    document.querySelector('form')!.onsubmit=e=>{e.preventDefault();clicks++;input.value='';appendTurn('assistant','{"_asbReceipt":"second-request"}');};
+    run('RUN','first-request');await jest.advanceTimersByTimeAsync(5000);
+    expect(input.value).toBe('private unfinished sentence');expect(clicks).toBe(0);
+    expect(run('STATUS','first-request').error).toMatch(/draft/i);
+    input.value='';run('RUN','second-request');await jest.advanceTimersByTimeAsync(5000);
+    expect(run('STATUS','second-request').response).toContain('second-request');expect(clicks).toBe(1);
+});
+
+test('rebinds a composer replaced after insertion; ignores send controls from a different form',async()=>{
+    document.body.innerHTML='<form id="decoy"><button aria-label="Send">Send</button></form><form id="chat"><textarea id="mobile-composer-prompt"></textarea><button type="button" aria-label="Start dictation"></button></form>';
+    const run=provider(),id='replacement';
+    let wrong=0,sends=0;document.querySelector<HTMLFormElement>('#decoy')!.onsubmit=e=>{e.preventDefault();wrong++;};
+    const chat=document.querySelector<HTMLFormElement>('#chat')!;
+    chat.querySelector('textarea')!.oninput=()=>setTimeout(()=>{
+        chat.innerHTML='<textarea id="mobile-composer-prompt"></textarea><button type="submit" disabled aria-label="送信"></button>';
+        setTimeout(()=>{chat.querySelector('button')!.disabled=false;},800);
+    },100);
+    chat.onsubmit=e=>{e.preventDefault();sends++;expect(chat.querySelector('textarea')!.value).toContain(id);appendTurn('assistant',JSON.stringify({_asbReceipt:id}));};
+    run('RUN',id);await jest.advanceTimersByTimeAsync(9000);
+    expect(wrong).toBe(0);expect(sends).toBe(1);expect(run('STATUS',id).response).toContain(id);
+});
+
+test('an Enter-only provider composer submits once and the public /uc/ reply can be collected as plain JSON',async()=>{
+    document.body.innerHTML='<footer><div data-composer-root><textarea id="mobile-composer-prompt"></textarea><button type="button" aria-label="Start dictation"></button></div></footer><main><ol></ol></main>';
+    const location={hostname:'chatgpt.com',pathname:'/'},run=provider(location),id='guest-receipt';
+    const input=document.querySelector('textarea')!;let sends=0;
+    input.onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();sends++;
+        input.value='';location.pathname='/uc/guest-thread';
+        document.querySelector('ol')!.innerHTML='<li><section aria-label="DIL content"><p></p></section><button aria-label="Copy response"></button></li>';
+        document.querySelector('p')!.textContent=JSON.stringify({ok:true,_asbReceipt:id});};
+    run('RUN',id);await jest.advanceTimersByTimeAsync(14000);
+    expect(sends).toBe(1);expect(JSON.parse(run('STATUS',id).response)).toEqual({ok:true,_asbReceipt:id});
+});
+
+test('a replacement containing a user draft wins the race and no action is dispatched',async()=>{
+    const run=provider(),form=document.querySelector('form')!;
+    let sends=0;form.onsubmit=e=>{e.preventDefault();sends++;};
+    form.querySelector('textarea')!.oninput=()=>{form.innerHTML='<textarea name="prompt">my new draft</textarea><button type="submit"></button>';};
+    run('RUN','new-draft');await jest.advanceTimersByTimeAsync(4000);
+    expect(sends).toBe(0);expect(form.querySelector('textarea')!.value).toBe('my new draft');
+    expect(run('STATUS','new-draft').error).toMatch(/draft/i);
+});
+
+test('an unacknowledged click is never followed by Enter or a second click',async()=>{
+    const run=provider(),form=document.querySelector('form')!;
+    let clicks=0,keys=0;form.onsubmit=e=>{e.preventDefault();clicks++;};form.onkeydown=()=>{keys++;};
+    run('RUN','no-ack');await jest.advanceTimersByTimeAsync(26_000);
+    expect(run('STATUS','no-ack').error).toMatch(/not confirmed/i);
+    expect(clicks).toBe(1);expect(keys).toBe(0);
+});
+
+test('a disabled send or missing composer preserves privacy, never presses Enter and releases the request',async()=>{
+    const location={hostname:'chatgpt.com',pathname:'/g/g-p-private-project/c/secret-thread'};
+    const run=provider(location),input=document.querySelector('textarea')!;
+    const button=document.querySelector('button')!;button.disabled=true;
+    let keys=0;input.onkeydown=()=>{keys++;};
+    run('RUN','08c2cf11-full-secret-request','private study sentence');
+    await jest.advanceTimersByTimeAsync(13_000);
+    const first=run('STATUS','08c2cf11-full-secret-request','',true);
+    expect(first.error).toMatch(/disabled/i);
+    expect(first.diagnostics).toMatch(/control=disabled/);
+    expect(first.diagnostics).toContain('method=none');
+    for(const secret of ['secret-thread','private-project','private study sentence','full-secret-request','https:'])expect(first.diagnostics).not.toContain(secret);
+    expect(keys).toBe(0);expect(input.value).toBe('');
+    document.body.innerHTML='<form><textarea placeholder="Search archive"></textarea><button type="submit">Search</button></form>';
+    run('RUN','lookup-test');await jest.advanceTimersByTimeAsync(13_000);
+    expect(run('STATUS','lookup-test').error).toMatch(/no editable/i);
+    expect(document.querySelector('textarea')!.value).toBe('');
+});
+
+test('two consecutive requests correlate the right answer and discard an old receipt quoted alongside this request ID',async()=>{
+    const run=provider(),form=document.querySelector('form')!,input=document.querySelector('textarea')!;
+    let submissions=0;
+    form.onsubmit=e=>{
+        e.preventDefault();submissions++;
+        const id=JSON.parse(input.value.split('"_asbReceipt": ')[1].split(' as the LAST')[0]);input.value='';
+        appendTurn('assistant',JSON.stringify({mentioned:id,_asbReceipt:'someone-else'}));
+        setTimeout(()=>appendTurn('assistant','Here is the result.\n'+JSON.stringify({sequence:submissions,_asbReceipt:id})),800);
+    };
+    for(const [index,id] of ['one-receipt','two-receipt'].entries()){
+        run('RUN',id);await jest.advanceTimersByTimeAsync(5000);
+        const result=run('STATUS',id,'',true);
+        expect(result.response).toContain('"sequence":'+(index+1));
+        expect(result.diagnostics).toContain('ack=reply-receipt');
+        expect(result.diagnostics).toContain('extraction=delivered');
+    }
+    expect(submissions).toBe(2);
+});
+
+test('tab discovery ignores settings and discarded tabs, probes eligible conversations and only dispatches to the ready tab',async()=>{
+    const {transpile,ModuleKind}=require('typescript');
+    const script=transpile(readFileSync(resolve(__dirname,'../../../extension/src/services/json-relay-background.ts'),'utf8'),{module:ModuleKind.CommonJS});
+    const tabs=[
+        {id:1,url:'https://chatgpt.com/settings',lastAccessed:40},
+        {id:2,url:'https://chatgpt.com/c/sleeping',lastAccessed:50,discarded:true},
+        {id:3,url:'https://chatgpt.com/',lastAccessed:20},
+        {id:4,url:'https://chatgpt.com/g/g-p-test/c/ready',lastAccessed:10},
+    ];
+    let listener!:Function;
+    const send=jest.fn(async(id:number,m:{action:string})=>m.action==='PING'?{ok:true,provider:'chatgpt',composer:id===4}:{ok:true,pending:true});
+    const api={runtime:{onMessage:{addListener:(fn:Function)=>listener=fn}},tabs:{query:async()=>tabs,sendMessage:send},scripting:{executeScript:async()=>{}}};
+    const exported:any={};new Function('browser','exports',script)(api,exported);exported.initJsonRelay();
+    const reply:any=await new Promise(resolve=>listener({action:'ASB_JSON_RELAY_RUN',provider:'chatgpt',prompt:'hello',requestId:'tab-choice'},{},resolve));
+    expect(reply.tabId).toBe(4);
+    expect(send.mock.calls.map(([id,m])=>[id,m.action])).toEqual([[3,'PING'],[4,'PING'],[4,'RUN']]);
+});
+
+test('provider send buttons linked by form attribute and a late composer work without touching another form',async()=>{
+    document.body.innerHTML='<form role="search"><textarea placeholder="Search"></textarea><button>Search</button></form>';
+    const run=provider(),id='late-form';let sends=0;
+    run('RUN',id);
+    setTimeout(()=>{
+        document.body.insertAdjacentHTML('beforeend','<form id="chat"><textarea name="prompt"></textarea></form><button aria-label="Enviar mensagem" type="submit" form="chat"></button>');
+        document.querySelector<HTMLFormElement>('#chat')!.onsubmit=e=>{e.preventDefault();sends++;appendTurn('assistant',JSON.stringify({_asbReceipt:id}));};
+    },1000);
+    await jest.advanceTimersByTimeAsync(6000);
+    expect(sends).toBe(1);expect(run('STATUS',id).response).toContain(id);
+    expect(document.querySelector('textarea')!.value).toBe('');
 });

@@ -9,13 +9,15 @@ import InputLabel from '@mui/material/InputLabel';
 import Select from '@mui/material/Select';
 import MenuItem from '@mui/material/MenuItem';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
+import RelayDiagnostics, { type RelayReply } from './RelayDiagnostics';
+import { v4 as uuid } from 'uuid';
 import type { VocabularyEntry } from './CleanVocabularyData';
 import { buildAIPrompt, parseAIResult, mergeAIResult, type AIResult, type AIMeaning, type CardExplanationLanguage } from './AiPrompt';
 
 interface Props {
   sentence: string;
   entries: VocabularyEntry[];
-  request?: (input: { provider: string; prompt: string }) => Promise<{ ok: boolean; response?: string; error?: string }>;
+  request?: (input: { provider: string; prompt: string; requestId?: string }) => Promise<RelayReply>;
   onEntriesChange: (updater: (previous: VocabularyEntry[]) => VocabularyEntry[]) => void;
   showEntryFields?: boolean;
 }
@@ -41,6 +43,7 @@ export default function AiDefinitionPanel({ sentence, entries, request, onEntrie
   const busy = useRef(false);
   const mounted = useRef(true);
   const [working, setWorking] = useState(false);
+  const [diagnostic, setDiagnostic] = useState('');
   const [showPrompt, setShowPrompt] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -99,9 +102,14 @@ export default function AiDefinitionPanel({ sentence, entries, request, onEntrie
     return () => { mounted.current = false; currentRequest.current = ''; };
   }, []);
 
+  React.useLayoutEffect(() => { currentRequest.current=''; setDiagnostic(''); }, [requestKey,mode]);
+
   const fillAutomatically = async () => {
     if (mode !== 'automatic' || !prompt || !activeEntries.length || busy.current) return;
     const key = requestKey;
+    const requestId=uuid();
+    const ticket='provider='+provider+' request='+requestId.slice(0,8);
+    setDiagnostic(ticket+' stage=editor-bridge');
     currentRequest.current = key;
     busy.current = true;
     setWorking(true);
@@ -109,7 +117,9 @@ export default function AiDefinitionPanel({ sentence, entries, request, onEntrie
     setMessage('');
     try {
       if (!request) throw Error('Automatic relay is unavailable in this editor context.');
-      const result = await request({ provider, prompt });
+      const result = await request({ provider, prompt, requestId });
+      if (!mounted.current || currentRequest.current !== key) return;
+      setDiagnostic((result?.diagnostics||ticket)+(result?.ok?' editor=validating':' editor=relay-failed'));
       if (!result?.ok) throw Error(result?.error || 'Could not collect the AI response.');
       const raw = String(result.response || '');
       const parsed = parseAIResult(raw, entries, sentence);
@@ -238,6 +248,7 @@ export default function AiDefinitionPanel({ sentence, entries, request, onEntrie
       </>
     )}
     {error && <Alert severity="warning" sx={{py:0}}>{error}</Alert>}
+    {mode==='automatic' && error && diagnostic && <RelayDiagnostics text={diagnostic+(diagnostic.endsWith('editor=validating')?' validation=english-failed':'')}/>}
     {message && <Alert severity="success" sx={{py:0}}>{message}</Alert>}
     {activeEntries.map((entry, index) => {
       const data = available?.entries[index];

@@ -98,3 +98,22 @@ test('export waits for offline readings of newly imported card text',async()=>{
         host.remove();
     }
 });
+
+test('the failure disclosure copies the diagnostic, excluding the error message and study content',async()=>{
+    const host=document.createElement('div');document.body.append(host);
+    const root=createRoot(host),writeText=jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText}});
+    const relay=async()=>({ok:false,error:'Could not send. Private example here.',diagnostics:'provider=chatgpt stage=submission control=disabled'});
+    const button=(name:string)=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent===name)!;
+    try{
+        await act(async()=>root.render(<Panel sentence={question.sentence} initialTerm="" prefs={defaults}
+            save={jest.fn()} service={async()=>({tokens:[[{text:question.sentence}]]})} relay={relay} onFields={jest.fn()}/>));
+        await act(async()=>button('Automatic').click());await act(async()=>button('Fill').click());
+        const details=Array.from(host.querySelectorAll('details')).find(d=>d.querySelector('summary')?.textContent==='Relay diagnostics')!;
+        expect(details.open).toBe(false);
+        await act(async()=>details.querySelector('summary')!.click());
+        await act(async()=>button('Copy diagnostics').click());
+        expect(writeText).toHaveBeenCalledWith('provider=chatgpt stage=submission control=disabled editor=relay-failed');
+        expect(host.textContent).toContain('Copied.');
+    }finally{act(()=>root.unmount());host.remove();}
+});

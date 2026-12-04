@@ -6,6 +6,7 @@ import {blank,contract,exercise,type Identity,type Study} from './Contract';
 import {importStudy,focusTerms,parseStudy,prompt} from './Study';
 import {japaneseModel,noteFields,preview,decks} from './Cards';
 import {v4 as uuid} from 'uuid';
+import RelayDiagnostics, {type RelayReply} from '../RelayDiagnostics';
 import {createPortal} from 'react-dom';
 import {Annotated,useReadingBatch} from './Offline';
 import {Choice} from './Controls';
@@ -16,7 +17,7 @@ import {escapeHtml} from './Readings';
 export type Service=(message:any)=>Promise<any>;
 type MediaProps={audioClip?:AudioClip;image?:MediaFragment;fileBacked?:boolean;source?:string};
 type Props=MediaProps & {captureKey?:string; sentenceHost?:HTMLElement|null; sentence:string;initialTerm:string;prefs:Preferences;save:(p:Preferences)=>void;service:Service;
-    relay?:(v:{provider:string;prompt:string;requestId?:string})=>Promise<{ok:boolean;response?:string;error?:string}>;
+    relay?:(v:{provider:string;prompt:string;requestId?:string})=>Promise<RelayReply>;
     onFields:(fields:Record<string,string>|null)=>void};
 function saved(k:string,d:string){try{return localStorage.getItem(k)||d;}catch{return d;}}
 function persist(k:string,v:string){try{localStorage.setItem(k,v);}catch{/* private browsing */}}
@@ -141,7 +142,8 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
         if(phase)return;
         const requestedRevision=revision.current, requestId=uuid();
         let waiting=true;
-        setDiagnostic(provider+' · '+requestId.slice(0,8)+' · submission');
+        const ticket='provider='+provider+' request='+requestId.slice(0,8);
+        setDiagnostic(ticket+' stage=editor-bridge');
         setPhase('Sending prompt…');setError('');
         const poll=window.setInterval(async()=>{
             try{
@@ -152,7 +154,9 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
         try{if(!relay)throw Error('Automatic mode requires the extension editor.');
             const r=await relay({provider,prompt:modelPrompt,requestId});waiting=false;if(!active.current)return;
             if(revision.current!==requestedRevision)return;
-            if(!r.ok)throw Error(r.error||'Relay failed');setDiagnostic(provider+' · '+requestId.slice(0,8)+' · response delivered to editor');setPhase('Validating response…');setRaw(r.response||'');setEditingRaw(true);await apply(r.response||'');
+            setDiagnostic((r.diagnostics||ticket)+(r.ok?' editor=validating':' editor=relay-failed'));
+            if(!r.ok)throw Error(r.error||'Relay failed');
+            setPhase('Validating response…');setRaw(r.response||'');setEditingRaw(true);await apply(r.response||'');
         }catch(e){if(active.current&&requestedRevision===revision.current)setError((e as Error).message);}finally{waiting=false;window.clearInterval(poll);if(active.current)setPhase('');}
     }
     function editor(k:'register'|'whenToUse'|'chunks'|'focusNotes'|'patterns'|'examples'|'details'){
@@ -189,7 +193,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
         {copied&&mode==='manual'&&!dirty&&<Typography variant="caption" role="status">Prompt copied.</Typography>}
         {showPrompt&&<TextField multiline value={modelPrompt} label="Copy this prompt"/>}
         {error&&<Typography variant="body2" color="error" role="alert">{error}</Typography>}
-        {error&&mode==='automatic'&&diagnostic&&<details><summary>Relay diagnostics</summary><small>{diagnostic}{editingRaw?(error.startsWith('JSON')?' · JSON parsing failed':' · study validation failed'):''}</small></details>}
+        {error&&mode==='automatic'&&diagnostic&&<RelayDiagnostics text={diagnostic+(diagnostic.endsWith('editor=validating')?(error.startsWith('JSON')?' validation=json-failed':' validation=study-failed'):'')}/>}
         {(error.startsWith('production.')||error.startsWith('production:'))&&editingRaw&&<Button onClick={()=>void apply(raw,true)}>Import comprehension only</Button>}
         <details ref={rawEditor}><summary>Review or correct JSON</summary>
             <TextField fullWidth multiline maxRows={9} label="Japanese JSON" value={raw} onPaste={e=>{

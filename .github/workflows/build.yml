@@ -186,6 +186,8 @@ jobs:
           JP_HEADFUL=1 JP_PREVIEWS=card-previews xvfb-run -a python jp/browser-smoke.py asbplayer/extension/.output/chrome-mv3
 
       - name: Check the same unpacked build in Brave
+        env:
+          JP_PUBLIC_AI: ${{ contains(github.event.head_commit.message, '[public-ai]') }}
         run: |
           curl --fail --location --retry 3 --output "$RUNNER_TEMP/brave.deb" https://github.com/brave/brave-browser/releases/download/v1.100.59/brave-browser_1.100.59_amd64.deb
           echo "eff29257c56974a79d74aa8c168d5062557da36c0c82c8c2412de70fdcb17861  $RUNNER_TEMP/brave.deb" | sha256sum --check
