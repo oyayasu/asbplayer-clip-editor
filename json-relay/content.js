@@ -115,6 +115,33 @@ function responseText(turn) {
   if(objects.length>1 && objects.every(v=>v.trim()===objects[0].trim()))return objects[0].trim();
   return (objects.length?objects:pieces).join('\n').trim();
 }
+// Gemini may keep a complete code block mounted alongside a viewport-sized rendering.
+// Only a whole JSON object bearing this request's final receipt can select such a copy.
+function geminiCode(turn,requestId){
+  const copies=new Set();
+  for(const node of turn.querySelectorAll('message-content pre,message-content code-block code')){
+    if(node.closest('model-thoughts,button,'+userSelector))continue;
+    const raw=node.textContent.trim();
+    if(!raw.includes(requestId))continue;
+    try{
+      const object=JSON.parse(raw);
+      if(object?._asbReceipt===requestId && Object.keys(object).at(-1)==='_asbReceipt')copies.add(raw);
+    }catch{/* A virtualized or streaming fragment cannot establish ownership. */}
+  }
+  if(copies.size>1)throw Error('Multiple different Gemini code blocks have the current receipt. Review the response.');
+  return copies.values().next().value;
+}
+function revealGeminiTurn(user){
+  // Only move the conversation viewport containing our submitted user turn while
+  // the tab is hidden. Never activate the tab, scroll the page or touch another chat.
+  const history=user.closest('infinite-scroller');
+  for(const viewport of [history,history?.closest('.chat-history-scroll-container')]){
+    if(!viewport || viewport.scrollHeight<=viewport.clientHeight)continue;
+    if(viewport.scrollHeight-viewport.clientHeight-viewport.scrollTop>1)
+      {viewport.scrollTop=viewport.scrollHeight;return true;}
+    break;
+  }
+}
 function receiptOf(text){
   // The transport marker is only evidence of ownership/completion. Study validation belongs to the editor.
   if(!text.includes('"_asbReceipt"'))return;
@@ -308,10 +335,11 @@ async function perform(prompt,requestId,diagnostic) {
     let transitions=0, routeError='';
     const started=Date.now();
     let latest='', changed=started, evidence='', saw=false, sawBusy=false, turnKey='', candidate;
-    let wake, timer;
+    let wake, timer, waitingForHydration=false;
     const signal=()=>{if(wake){const resolve=wake;wake=undefined;clearTimeout(timer);resolve();}};
     let scheduled;
     const observer=new MutationObserver(()=>{
+      if(config.id==='gemini'){signal();return;}
       if(!scheduled)scheduled=setTimeout(()=>{scheduled=undefined;signal();},120);
     });
     observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,
@@ -382,7 +410,7 @@ async function perform(prompt,requestId,diagnostic) {
           // A provider may reuse even the original message element. Only the new receipt
           // can establish ownership of content in a baseline turn.
           if(existing && turn!==before.at(-1))continue;
-          const value=responseText(turn);
+          const value=(config.id==='gemini' && geminiCode(turn,requestId)) || responseText(turn);
           if(!value || previousTexts.has(value) && !ourPrompt)continue;
           const marker=receiptOf(value);
           if(marker?.id!==undefined && marker.id!==requestId)continue;
@@ -391,6 +419,8 @@ async function perform(prompt,requestId,diagnostic) {
           if(value.includes('"_asbReceipt"') && !value.includes(requestId))continue;
           if(!existing||receipt)fresh.push({turn,id,value,receipt});
         }
+        if(config.id==='gemini' && document.hidden && ourPrompt && !fresh.some(reply=>reply.receipt))
+          waitingForHydration=revealGeminiTurn(latestUser) || waitingForHydration;
         if(!fresh.length){
           // Unknown provider layout: the complete, unguessable receipt can identify a reply even
           // when no recognized author container exists. Never scrape an uncorrelated page-wide answer.
@@ -418,7 +448,10 @@ async function perform(prompt,requestId,diagnostic) {
           if(inFlight)sawBusy=true;
           evidence=isComplete(config,turn)?'turn-action':receipt?'request-receipt':sawBusy?'generation-ended':'';
           diagnostic.completion=inFlight?'streaming':evidence||'unconfirmed';
-          if(!inFlight && evidence && Date.now()-changed>=2000){
+          // A mounted footer can precede hydration of a virtualized code body.
+          // Keep observing incomplete JSON in Gemini even when its turn actions exist.
+          const needsFullCode=config.id==='gemini' && (waitingForHydration || turn.querySelector('.cm-gap'));
+          if(!inFlight && (!needsFullCode || receipt) && evidence && Date.now()-changed>=2000){
             diagnostic.stage='collected';diagnostic.extraction='delivered';
             console.info('[ASB relay]',requestId.slice(0,8),config.id,'response collected',evidence);
             return latest;

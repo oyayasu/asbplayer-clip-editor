@@ -390,3 +390,32 @@ test('the active Portuguese Gemini stop control prevents importing even a comple
     await jest.advanceTimersByTimeAsync(8000);
     expect(JSON.parse(run('STATUS',id).response).version).toBe(2);
 });
+
+test('Gemini hydrates the submitted turn in a hidden infinite scroller and ignores an incomplete visible code window',async()=>{
+    const id='lazy-gemini', complete=JSON.stringify({translation:'terminou',_asbReceipt:id});
+    document.body.innerHTML='<infinite-scroller></infinite-scroller><input-area-v2><textarea></textarea><button aria-label="Enviar mensagem"></button></input-area-v2>';
+    const history=document.querySelector('infinite-scroller')!;
+    let offset=0;
+    Object.defineProperties(history,{
+        clientHeight:{value:100},scrollHeight:{value:900},
+        scrollTop:{get:()=>offset,set:(y:number)=>{
+            offset=y;
+            if(history.querySelector('model-response'))return;
+            history.insertAdjacentHTML('beforeend','<model-response><message-content><code-block><pre>{"partial":true}</pre><pre hidden></pre></code-block></message-content><message-actions><copy-button><button aria-label="Copy"></button></copy-button></message-actions></model-response>');
+            history.querySelector('[hidden]')!.textContent=complete;
+        }}
+    });
+    Object.defineProperty(document,'hidden',{configurable:true,value:true});
+    try{
+        document.querySelector('button')!.onclick=()=>{
+            history.innerHTML='<user-query></user-query>';
+            history.firstElementChild!.textContent=document.querySelector('textarea')!.value;
+            document.querySelector('textarea')!.value='';
+        };
+        const run=provider({hostname:'gemini.google.com',pathname:'/app/test'});
+        run('RUN',id);
+        await jest.advanceTimersByTimeAsync(7000);
+        expect(run('STATUS',id).response).toBe(complete);
+        expect(offset).toBeGreaterThan(0);
+    }finally{Reflect.deleteProperty(document,'hidden');}
+});

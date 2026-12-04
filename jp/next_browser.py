@@ -65,6 +65,7 @@ def automatic_flow(ctx, page, frame, previews):
     frame.get_by_label('AI tab').select_option('gemini')
     ai=ctx.new_page()
     ai.route('https://gemini.google.com/**',lambda r:r.fulfill(content_type='text/html',body=
+        '<infinite-scroller style="display:block;height:60px;overflow:auto"><div style="height:1000px"></div></infinite-scroller>'
         '<input-area-v2><rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea>'
         '<button aria-label="Send message">Send</button></input-area-v2>'
         '<model-response><message-content>old answer</message-content>'
@@ -74,14 +75,17 @@ def automatic_flow(ctx, page, frame, previews):
         document.querySelector('button').onclick=()=>{
             const input=document.querySelector('.ql-editor');
             window.promptData=JSON.parse(input.innerText.split('Quoted DATA: ').pop());
+            const receipt=JSON.parse(input.innerText.split('"_asbReceipt": ')[1].split(' as the LAST')[0]);
+            const history=document.querySelector('infinite-scroller');
+            const user=document.createElement('user-query');user.textContent=input.innerText;history.append(user);
             input.replaceChildren();
             const turn=document.createElement('model-response');
             turn.innerHTML='<message-content><pre><code></code></pre></message-content>';
             const code=turn.querySelector('code');
             code.textContent=JSON.stringify({...data,translation:'still streaming'});
-            document.body.append(turn);
+            history.addEventListener('scroll',()=>{if(document.hidden)history.append(turn);},{once:true});
             setTimeout(()=>{
-                code.textContent=JSON.stringify(data);
+                code.textContent=JSON.stringify({...data,_asbReceipt:receipt});
                 const done=document.createElement('button');
                 done.setAttribute('aria-label','Copy response');
                 turn.append(done);
@@ -96,6 +100,7 @@ def automatic_flow(ctx, page, frame, previews):
     expect(export).to_be_enabled()
     card=frame.frame_locator('iframe[title="Japanese card preview"]')
     expect(card.locator('.line')).to_have_text(captured)
+    assert ai.evaluate("document.hidden && document.querySelector('infinite-scroller').scrollTop>0")
     if previews:
         frame.get_by_role('textbox',name='Translation',exact=True).evaluate("node=>node.scrollIntoView({block:'center'})")
         page.screenshot(path=previews/'editor-ready.png')
