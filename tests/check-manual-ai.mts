@@ -104,7 +104,7 @@ assert(panel.includes('[sentence, termsKey, cardLanguage]'));
 assert(panel.includes('asb-json-definition-language'));
 assert(panel.includes('Português (BR)'));
 assert(panel.includes('English (US)'));
-assert(panel.includes('await request({ provider, prompt })'));
+assert(panel.includes('await request({ provider, prompt, requestId })'));
 assert(panel.includes('Meaning (best contextual match first)'));
 assert(settings.includes('manual AI / JSON'));
 assert(model.includes('asbplayer Fluency Clean Unlimited v2'));

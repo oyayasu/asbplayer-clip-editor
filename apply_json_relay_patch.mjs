@@ -8,7 +8,6 @@ const write=(p,s)=>fs.writeFileSync(path.join(root,p),s);
 const replace=(s,a,b,label)=>{if(!s.includes(a))throw Error('JSON relay patch: '+label+' anchor not found');return s.replace(a,b);};
 fs.mkdirSync(path.join(root,'extension/public/json-relay'),{recursive:true});
 fs.copyFileSync('json-relay/content.js',path.join(root,'extension/public/json-relay/content.js'));
-fs.copyFileSync('json-relay/RelayDiagnostics.tsx',path.join(root,'common/components/RelayDiagnostics.tsx'));
 fs.copyFileSync('JsonRelayBackground.ts',path.join(root,'extension/src/services/json-relay-background.ts'));
 
 {

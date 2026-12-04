@@ -13,6 +13,8 @@ const swap = (source, from, to, label) => {
   return source.replace(from, to);
 };
 
+fs.copyFileSync('json-relay/RelayDiagnostics.tsx',path.join(root,'common/components/RelayDiagnostics.tsx'));
+
 for (const file of ['AiPrompt.ts', 'AiDefinitionPanel.tsx']) {
   const destination = path.join(root, 'common/components', file);
   if (fs.existsSync(destination)) throw Error('Already patched: ' + destination);

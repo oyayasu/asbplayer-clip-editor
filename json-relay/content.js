@@ -43,8 +43,8 @@ const PROFILES = {
       'model-response message-content','message-content',
       'model-response .response-content','model-response .model-response-text','model-response','[data-test-id="model-response"]'
     ],
-    stop: ['button[aria-label*="Stop response" i]','button[aria-label="Stop streaming" i]','button[aria-label="Interromper geração" i]','button[aria-label="Parar de gerar" i]'],
-    complete: ['button[aria-label*="copy response" i]', 'button[aria-label*="copiar resposta" i]', 'copy-button button']
+    stop: ['button[aria-label="Parar resposta" i]','button[aria-label="Interromper resposta" i]','button[aria-label*="Stop response" i]','button[aria-label="Stop streaming" i]','button[aria-label="Interromper geração" i]','button[aria-label="Parar de gerar" i]'],
+    complete: ['button[aria-label="Copiar" i]','button[aria-label*="copy response" i]', 'button[aria-label*="copiar resposta" i]', 'copy-button button']
   }
 };
 const GENERIC = {

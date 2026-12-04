@@ -367,3 +367,26 @@ test('provider send buttons linked by form attribute and a late composer work wi
     expect(sends).toBe(1);expect(run('STATUS',id).response).toContain(id);
     expect(document.querySelector('textarea')!.value).toBe('');
 });
+
+test('the active Portuguese Gemini stop control prevents importing even a complete receipt while the answer streams',async()=>{
+    document.body.innerHTML='<input-area-v2><textarea></textarea><button aria-label="Enviar mensagem"></button></input-area-v2>';
+    const run=provider({hostname:'gemini.google.com',pathname:'/app/test'}),id='live-gemini';
+    const control=document.querySelector('button')!;
+    control.onclick=()=>{
+        document.querySelector('textarea')!.value='';
+        control.setAttribute('aria-label','Parar resposta');
+        const turn=document.createElement('model-response');
+        turn.innerHTML='<message-content><code-block><pre><code></code></pre></code-block></message-content>';
+        const code=turn.querySelector('code')!;
+        code.textContent=JSON.stringify({version:1,_asbReceipt:id});document.body.append(turn);
+        setTimeout(()=>{
+            code.textContent=JSON.stringify({version:2,_asbReceipt:id});
+            control.setAttribute('aria-label','Enviar mensagem');
+            turn.insertAdjacentHTML('beforeend','<button aria-label="Copiar"></button>');
+        },9000);
+    };
+    run('RUN',id);await jest.advanceTimersByTimeAsync(6500);
+    expect(run('STATUS',id).pending).toBe(true);
+    await jest.advanceTimersByTimeAsync(8000);
+    expect(JSON.parse(run('STATUS',id).response).version).toBe(2);
+});
