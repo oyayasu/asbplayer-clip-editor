@@ -1279,3 +1279,11 @@ The objective is to deliver a stable final Chromium version of the extension.
 
 After a successful send, the relay reported “Conversation changed after submission.”
 Keep the submitted request across ChatGPT new-chat and project initialization and canonical redirects within the same document. After a path change, require the submitted user turn or its exact response receipt before accepting an assistant reply. Stop on unrelated conversation navigation. Record route shapes and a short request identifier only. Exercise the real content script and the installed Chromium editor with post-submit route changes.
+
+## Automatic mode acceptance in the installed Brave extension
+
+The user's next installed test failed before submission with “Send button not found in the selected AI tab.” Automatic is the sole development priority on build-automatic. The implementation may be repaired, simplified or replaced. Preserve the approved editor, Manual workflow, media, Anki models and validation.
+
+One Fill must choose an eligible provider tab, preserve unrelated drafts, insert and verify the prompt, submit once and collect the corresponding completed reply in the background. Cover delayed controls, replacement editors, normal, existing and project chats, long generation, consecutive requests, English and Japanese. Preserve the shared import pipeline and Export readiness.
+
+Provide optional copyable diagnostics in the editor for submission, correlation, collection, validation and messaging failures. Include only a short request identifier, provider, structural signals and outcomes. Exclude user content, DOM dumps, URLs and account data. If an authenticated test cannot be performed, deliver a checked Chromium ZIP for a real Brave acceptance test and document the evidence boundary. No Firefox changes or release.
