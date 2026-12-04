@@ -182,6 +182,18 @@ jobs:
       - name: Check installed Chromium extension
         run: |
           python -m pip install playwright==1.58.0
+          # Playwright 1.58 enables focus emulation on every page through its own
+          # CDP session. Opt out in the disposable test driver so document.hidden
+          # reflects native tab selection during the installed background checks.
+          python - <<'PYDRIVER'
+          from pathlib import Path
+          import playwright
+          driver = Path(playwright.__file__).parent / 'driver/package/lib/server/chromium/crPage.js'
+          source = driver.read_text()
+          enable = 'this._client.send("Emulation.setFocusEmulationEnabled", { enabled: true })'
+          assert source.count(enable) == 1, 'Check Chromium focus emulation in the pinned test driver'
+          driver.write_text(source.replace(enable, 'Promise.resolve()'))
+          PYDRIVER
           python -m playwright install chromium
           JP_HEADFUL=1 JP_PREVIEWS=card-previews xvfb-run -a python jp/browser-smoke.py asbplayer/extension/.output/chrome-mv3
 

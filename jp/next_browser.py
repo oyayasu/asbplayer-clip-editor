@@ -71,10 +71,6 @@ def automatic_flow(ctx, page, frame, previews):
         '<model-response><message-content>old answer</message-content>'
         '<button aria-label="Copy response"></button></model-response>'))
     ai.goto('https://gemini.google.com/')
-    # The Chromium automation client can emulate a focused window on every tab.
-    # Exercise the page's actual visibility lifecycle for this background-only case.
-    ai_cdp=ctx.new_cdp_session(ai)
-    ai_cdp.send('Emulation.setFocusEmulationEnabled',{'enabled':False})
     ai.evaluate("""data=>{
         document.querySelector('button').onclick=()=>{
             const input=document.querySelector('.ql-editor');
