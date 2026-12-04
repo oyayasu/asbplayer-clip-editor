@@ -1,0 +1,28 @@
+{
+  "schema": "ja-2",
+  "sentence": "あら　シャケ嫌いだったっけ？",
+  "definitionLanguage": "pt-BR",
+  "focusTerms": [],
+  "translation": "Ué, você não gostava de salmão mesmo?",
+  "whenToUse": "Ao conferir uma lembrança em uma conversa informal.",
+  "chunks": [
+    {"text":"あら","role":"connector","gloss":"Ah / Nossa"},
+    {"text":" ","role":"other","gloss":""},
+    {"text":"シャケ","role":"entity","gloss":"salmão"},
+    {"text":"嫌いだった","role":"modifier","gloss":"não gostar"},
+    {"text":"っけ？","role":"ending","gloss":"mesmo?"}
+  ],
+  "patterns": [{"parts":[{"text":"","role":"entity","slot":true},{"text":"嫌いだったっけ？","role":"ending","slot":false}],"meaning":"(Alguém) não gostava de [item/coisa], era isso?"}],
+  "examples": [
+    {"ja":"明日の会議は木曜日だったっけ？","reading":"明 日[あした]の 会 議[かいぎ]は 木 曜 日[もくようび]だったっけ？","translation":"A reunião de amanhã era na quinta mesmo?"},
+    {"ja":"火曜日は英語の授業だったっけ？","reading":"火 曜 日[かようび]は 英 語[えいご]の 授 業[じゅぎょう]だったっけ？","translation":"Na terça era aula de inglês mesmo?"}
+  ],
+  "production": {
+    "cue":"Você quer confirmar com uma amiga onde vocês combinaram de se encontrar. Pergunte se era na estação.",
+    "situation":"Vocês já conversaram sobre o local e você está tentando se lembrar.",
+    "target":"…だったっけ？",
+    "requestedRegister":"casual",
+    "answer":{"ja":"待ち合わせは駅だったっけ？","translation":"A gente ia se encontrar na estação mesmo?","register":"casual"}
+  },
+  "details":[{"title":"Uma informação esquecida","items":[{"ja":"名前は何だっけ？","reading":"名 前[なまえ]は 何[なん]だっけ？","translation":"Qual era o nome mesmo?"}]}]
+}

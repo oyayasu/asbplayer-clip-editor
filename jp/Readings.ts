@@ -91,3 +91,37 @@ export function corrected(raw: string, annotated: string, local: Token[]): Token
     }
     return result;
 }
+
+// An Anki separator is layout, so "名 前[なまえ]" passes base alignment.
+// At AI import only, inspect partial annotations following bare contiguous kanji.
+const kanjiRun=/^[\p{Script=Han}々〆ヶ]+$/u;
+function splitBase(parts:Token[],i:number){
+    return i>0 && !!parts[i].reading && kanjiRun.test(parts[i].text) &&
+        !parts[i-1].reading && kanjiRun.test(parts[i-1].text);
+}
+export const hasSplitRuby=(parts:Token[])=>parts.some((_,i)=>splitBase(parts,i));
+export function repairSplitRuby(raw:string,annotation:string,local:Token[]):string{
+    const parsed=parseNotation(raw,annotation);
+    // Index dictionary word ends in the exact same phrase. A different token stream
+    // cannot justify moving any ruby boundary.
+    const byEnd=new Map<number,Token>();
+    let end=0;
+    if(local.map(t=>t.text).join('')===raw)
+        for(const word of local){end+=word.text.length;byEnd.set(end,word);}
+    const result:Token[]=[];
+    end=0;
+    for(let i=0;i<parsed.length;i++){
+        const part=parsed[i];end+=part.text.length;
+        if(!splitBase(parsed,i)){result.push(part);continue;}
+        const word=byEnd.get(end);
+        if(word?.reading && word.text===part.text && word.reading===part.reading){result.push(part);continue;}
+        let base=part.text,start=result.length;
+        while(word && base.length<word.text.length && start>0 && !result[start-1].reading && kanjiRun.test(result[start-1].text))
+            base=result[--start].text+base;
+        if(word?.reading && base===word.text && base!==part.text && kanjiRun.test(base)){
+            result.splice(start,result.length-start,{text:base,reading:word.reading});
+        }else result.push({text:part.text});
+    }
+    // Keep other supplied ruby (including intentional non-dictionary readings) intact.
+    return result.map((p,i)=>p.reading?(i?' ':'')+p.text+'['+p.reading+']':p.text).join('');
+}

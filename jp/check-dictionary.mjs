@@ -17,4 +17,13 @@ const sentence='昨日、映画を見ました。';
 const tokens=tokenizer.tokenize(sentence);
 assert.equal(tokens.map(t=>t.surface_form).join(''),sentence);
 assert.ok(tokens.some(t=>t.surface_form==='映画' && t.reading==='エイガ'));
+// The reported suffix-ruby errors all have conventional whole-word evidence in context.
+for(const [line,words] of [
+    ['明日の会議は木曜日だったっけ？',{明日:'アシタ',会議:'カイギ',木曜日:'モクヨウビ'}],
+    ['火曜日は英語の授業だったっけ？',{火曜日:'カヨウビ',英語:'エイゴ',授業:'ジュギョウ'}],
+    ['名前は何だっけ？',{名前:'ナマエ'}],
+]){
+    const readings=new Map(tokenizer.tokenize(line).map(t=>[t.surface_form,t.reading]));
+    for(const [word,reading] of Object.entries(words))assert.equal(readings.get(word),reading);
+}
 console.log('PASS: packaged offline dictionary and browser loader');

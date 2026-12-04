@@ -157,3 +157,50 @@ test('Off hides optional reading disclosures as well as inline ruby on new cards
     expect(fields.Patterns+fields.ProductionAnswer+fields.Details).not.toContain('<ruby>');
     expect(fields.Original).toBe(question.sentence);
 });
+
+const salmon=require('./fixtures/gemini-salmon.json');
+test('normalizes only empty layout and explicit replaceable slots before strict validation',()=>{
+    const study=parse(salmon);
+    expect(study.chunks.map(x=>x.text)).toEqual(['あら　','シャケ','嫌いだった','っけ？']);
+    expect(study.chunks.map(x=>x.gloss)).toEqual(['Ah / Nossa','salmão','não gostar','mesmo?']);
+    expect(study.patterns[0].parts[0]).toEqual({text:'item',role:'entity',slot:true});
+    const gap=salmon.chunks[1];
+    const wrapped={...salmon,sentence:'　'+salmon.sentence+'  ',chunks:[gap,gap,...salmon.chunks,gap,gap]};
+    expect(parse(wrapped).chunks.map(c=>c.text).join('')).toBe(wrapped.sentence);
+    for(const part of [{text:'',slot:false},{text:'',slot:'true'},{slot:true}]){
+        expect(()=>parse({...salmon,patterns:[{meaning:'x',parts:[{role:'entity',...part}]}]})).toThrow('parts[0]');
+    }
+    for(const change of [{text:''},{role:'particle'},{gloss:'pausa'},{text:'昆布'},{note:'meaningful'}]){
+        expect(()=>parse({...salmon,chunks:salmon.chunks.map((c:any,i:number)=>i===1?{...c,...change}:c)})).toThrow('chunks');
+    }
+    expect(()=>parse({...salmon,chunks:salmon.chunks.slice(1)})).toThrow('chunks');
+});
+
+test('minified Gemini analysis renders contextual full-word ruby and both card types',async()=>{
+    const dictionary:Record<string,string>={明日:'あした',名前:'なまえ',会議:'かいぎ',木曜日:'もくようび',火曜日:'かようび',英語:'えいご',授業:'じゅぎょう'};
+    const read=async(texts:string[])=>({tokens:texts.map(text=>text.split(new RegExp('('+Object.keys(dictionary).join('|')+')','u')).filter(Boolean).map(text=>({text,reading:dictionary[text]})))});
+    const {importStudy}=await import('./Study');
+    const study=await importStudy(JSON.stringify(salmon),id(salmon),false,read);
+    const fields=noteFields(study,defaults,true);
+    const html=fields.Patterns+fields.Examples+fields.Details;
+    const card=document.createElement('div');card.innerHTML=html;
+    const ruby=Array.from(card.querySelectorAll('ruby'),el=>[el.firstChild?.textContent,el.querySelector('rt')?.textContent]);
+    for(const pair of Object.entries(dictionary))expect(ruby).toContainEqual(pair);
+    expect(fields.Patterns).toContain('[item]');expect(fields.Original).toContain(salmon.sentence);
+    expect(fields.ProductionAnswer).toContain('待ち合わせ');expect(fields.ProductionCue).not.toContain('駅');
+    const unknown={...salmon,examples:[{ja:'名前と明日',reading:'名 前[なまえ]と 明日[あす]',translation:'teste'}]};
+    const safe=await importStudy(JSON.stringify(unknown),id(unknown),false,async()=>({}));
+    expect(safe.examples[0].reading).toBe('名前と 明日[あす]');
+});
+
+test('prompt example is itself importable, keeps unused sections optional and hides the Production answer',()=>{
+    for(const definitionLanguage of ['pt-BR','en-US'] as const){
+        const instruction=prompt({...id(salmon),definitionLanguage});
+        const example=JSON.parse(instruction.split('Unused optional sections are omitted: ')[1].split('\n')[0]);
+        const study=parse(example);
+        expect(study.chunks.every(chunk=>chunk.text.trim())).toBe(true);
+        expect(study.patterns[0].parts.map(part=>part.slot)).toEqual([true,false]);
+        expect(study.production!.cue).not.toContain(study.production!.answer.ja);
+        expect(example).not.toHaveProperty('details');
+    }
+});

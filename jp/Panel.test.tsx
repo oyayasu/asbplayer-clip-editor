@@ -4,19 +4,23 @@ import Panel from './Panel';
 import { defaults } from './Readings';
 import { prompt } from './Study';
 import question from './fixtures/question.json';
+import salmon from './fixtures/gemini-salmon.json';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-test('manual and relay apply the same whole-sentence data and discard late replies after identity changes', async () => {
+test.each([
+    [question,'どうしてそんな 事[じ]を 聞[き]くの？'],
+    [salmon,'あら　シャケ 嫌[きら]いだったっけ？']
+] as const)('manual and relay apply the same whole-sentence data and discard late replies after identity changes (case %#)', async (sample,reading) => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
-    const raw = JSON.stringify(question);
+    const raw = JSON.stringify(sample);
     const onFields = jest.fn();
-    const service = async () => ({ tokens: [[{ text: question.sentence }]] });
+    const service = async ({texts=[]}:{texts?:string[]}) => ({tokens:texts.map(text=>[{text}])});
     let finish!: (result: {ok:boolean; response:string}) => void;
     const relay = jest.fn(() => new Promise<{ok:boolean; response:string}>(resolve => { finish = resolve; }));
-    const identity = { sentence: question.sentence, focusTerms: [], definitionLanguage: 'pt-BR' as const };
+    const identity = { sentence: sample.sentence, focusTerms: [], definitionLanguage: 'pt-BR' as const };
     const button = (name: string) => Array.from(host.querySelectorAll('button')).find(b => b.textContent === name)!;
     const field = (name:string) => {
         const label = Array.from(host.querySelectorAll('label')).find(label => label.textContent === name)!;
@@ -36,7 +40,7 @@ test('manual and relay apply the same whole-sentence data and discard late repli
         Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=>raw}});
         await act(async () => button('Paste JSON').click());
         const manual=last();
-        expect(manual.ProductionCue).toBe(question.production.cue);
+        expect(manual.ProductionCue).toBe(sample.production.cue);
         Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=>{throw Error('Permission denied');}}});
         await act(async()=>button('Paste JSON').click());
         const fallback=field('Japanese JSON');
@@ -52,7 +56,6 @@ test('manual and relay apply the same whole-sentence data and discard late repli
         await act(async () => finish({ok:true,response:raw}));
         expect(last()).toEqual(manual);
 
-        const reading='どうしてそんな 事[じ]を 聞[き]くの？';
         await type('Sentence furigana',reading);
         expect(last().Reading).toBe(reading);
         await act(async()=>button('Fill').click());

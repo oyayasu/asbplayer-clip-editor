@@ -1,4 +1,4 @@
-// One shape drives validation, the structured editor and the example shown to the AI.
+// One shape drives validation, the structured editor.
 export const roles = ['question','entity','particle','action','ending','connector','modifier','other'] as const;
 export const registers = ['everyday','casual','very_casual','polite','formal','literary','slang','vulgar','aggressive','hostile','theatrical','archaic','regional'] as const;
 type Scalar = {kind:'text'; required:boolean} | {kind:'choice'; options:readonly string[]} | {kind:'flag'};
@@ -27,14 +27,14 @@ type Value<S> = S extends {kind:'text'}?string:S extends {kind:'choice'; options
     S extends {kind:'nullable';item:infer T}?Value<T>|null:S extends {kind:'object';fields:infer F}?{-readonly [K in keyof F]:Value<F[K]>}:never;
 export type Study=Value<typeof contract>;
 export type Identity=Pick<Study,'sentence'|'focusTerms'|'definitionLanguage'>;
-export function blank(shape:Shape,example=false):any {
+export function blank(shape:Shape):any {
     switch(shape.kind){
         case 'text':return '';
         case 'choice':return shape.options[0];
         case 'flag':return false;
-        case 'list':return example?[blank(shape.item,true)]:[];
-        case 'nullable':return example?blank(shape.item,true):null;
-        case 'object':return Object.fromEntries(Object.entries(shape.fields).map(([k,v])=>[k,blank(v,example)]));
+        case 'list':return [];
+        case 'nullable':return null;
+        case 'object':return Object.fromEntries(Object.entries(shape.fields).map(([k,v])=>[k,blank(v)]));
     }
 }
 export function validate(shape:Shape,value:any,path:string):any {
