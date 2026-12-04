@@ -284,6 +284,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     expect(video_page.locator('ruby rt').filter(has_text='たべる').first).to_be_visible(timeout=20000)
     assert video_command({'command':'request-subtitles'})['subtitles'][0]['text']=='食べる'
     side=ctx.new_page()
+    # The real browser side panel remains visible beside an active video. This
+    # harness loads its extension document as a tab, so emulate visibility only
+    # for that stand-in. Provider tabs retain their native visibility.
+    if root.name=='chrome-mv3':
+        side_session=ctx.new_cdp_session(side)
+        side_session.send('Emulation.setFocusEmulationEnabled',{'enabled':True})
     side.goto(base+'/sidepanel.html',wait_until='domcontentloaded')
     video_page.bring_to_front()
     row=side.locator('.asb-subtitles ruby rt').filter(has_text='たべる').first
