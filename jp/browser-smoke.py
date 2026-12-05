@@ -92,6 +92,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
                  'base64':''.join(Path(__file__).with_name('fixture.mp3.b64').read_text().split())}
     })
     def open_editor():
+        page.bring_to_front()
+        page.wait_for_function('!document.hidden',polling=150,timeout=5000)
         for attempt in range(10):
             evaluate("""async (m)=>{const [t]=await (globalThis.browser??chrome).tabs.query({url:'https://example.org/*'});
                 try{await (globalThis.browser??chrome).tabs.sendMessage(t.id,m);}catch{}}""",msg)
@@ -112,6 +114,10 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     study.select_option('Japanese')
     expect(frame.locator('ruby rt').first).to_be_visible(timeout=20000)
     expect(frame.get_by_role('button',name='Copy prompt')).to_be_enabled()
+    # A new installation may finish opening its settings after the editor mounts.
+    # Interaction with the host editor needs a real foreground rendering frame.
+    page.bring_to_front()
+    frame.wait_for_function('!document.hidden',polling=150,timeout=5000)
     reference=frame.locator('summary').filter(has_text='Reference subtitles')
     reference.click()
     expect(reference.locator('..').locator('button ruby rt').first).to_be_visible()

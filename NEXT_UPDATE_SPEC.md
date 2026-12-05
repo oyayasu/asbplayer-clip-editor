@@ -1303,3 +1303,19 @@ Delivery evidence: production changes through c228ba3; installed Chromium/Brave 
 The user validated fb870b4632de6dffe2ce93245928489afe886e16. ChatGPT Automatic, Gemini submission, both Japanese import and normalization, furigana, populated fields, card previews and export readiness work. The remaining reproducible problem is that collecting a completed Gemini reply requires opening and scrolling its tab. Run 331's controlled success did not establish the cause in the authenticated profile.
 
 Limit changes to Gemini collection and the necessary editor/bridge diagnostics. One Fill must complete with the editor in front. Keep receipt, streaming, navigation and duplicate-submission protections. Use repeated long Japanese analyses in an existing conversation with native background visibility. Attempt deployed Gemini. When evidence cannot establish an authenticated fix, deliver a verified diagnostic build. The editor must expose copyable pending and final observations so a user can compare before and after foreground interaction. Record only structural state, lengths, timing, visibility, viewport, receipt presence and communication status. Do not record content, credentials or URLs. Chromium only. No release or magnet capture.
+
+### Reading Gemini collection diagnostics
+
+In the editor choose Automatic, Gemini and Fill. Open **Relay diagnostics** while the editor stays in front. **Copy diagnostics** takes a snapshot of that request. The same disclosure keeps the terminal status until the next Fill. When reproducing a stall, take one copy before touching Gemini. For comparison only, open the provider, scroll once, return to the editor and copy again without issuing another Fill.
+
+| Fields | How to read them |
+| --- | --- |
+| `bridge`, `editorSampleAgeMs` | The last editor-to-background status and, while waiting, the age of the sample at the editor. A frozen tab and an unanswered status have distinct values. |
+| `submittedMs`, `ack`, `user` | Time since dispatch, confirmation signal and whether the submitted user turn is mounted. |
+| `turns`, `eligible`, `chars`, `codeGap`, `receipt` | Recognized assistant blocks, candidates examined after ordering/identity checks, extracted character count, a virtualized code gap and receipt state. Counts describe the mounted DOM at that sample. |
+| `stop`, `turnDone`, `completion`, `collection` | Current generation control, candidate completion control, evidence used and the collector's current step. The editor reports its own validation outcome. |
+| `mutationAgeMs`, `historyMutationAgeMs` | Milliseconds since the collector observed a relevant document or message-history mutation. |
+| `visibility`, `focus`, `viewport`, `top`, `height`, `contentHeight` | Document state and dimensions of the measured scroll container. `scrollAttempts`, `scrollMoves` and `scrollEvents` distinguish requested offsets, observed offset changes and notifications. |
+| `beforeVisible` | When available, the last content-side hidden sample before the first return to a visible document. Compare it with the final sample for the same short request ID. |
+
+Snapshots contain structural measurements only. They stay in the editor unless explicitly copied. A missing mounted turn alone cannot establish whether the provider finished generating it.
