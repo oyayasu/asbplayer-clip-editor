@@ -35,6 +35,13 @@ export function initJsonRelay(): void {
    (async()=>{
     const tab=await browser.tabs.get(msg.tabId);
     if(!matchHost(tab.url,msg.provider))throw Error();
+    if(msg.provider==='gemini'){
+     if(tab.discarded)return {ok:false,tabState:'discarded',error:'The Gemini document was discarded during the request.'};
+     if('frozen' in tab && tab.frozen===true)return {ok:true,pending:true,tabState:'frozen'};
+     const result=await readResult(msg.tabId,msg.requestId);
+     if(!result)throw Error('No status acknowledgement');
+     return {...result,tabState:tab.active?'active-tab':'background-tab'};
+    }
     return readResult(msg.tabId,msg.requestId);
    })().then(result=>{if(!result?.pending)requests.delete(msg.requestId);respond(result);},
      ()=>respond({ok:false,interrupted:true,diagnostics:'messaging=status-unavailable',error:'Response delivery interrupted. The AI tab may have closed or reloaded.'}));

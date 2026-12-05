@@ -137,7 +137,7 @@ index c1ca2726..ded93a6a 100644
 +  onLanguageChange?: (language:CardExplanationLanguage)=>void;
    sentence: string;
    entries: VocabularyEntry[];
-   request?: (input: { provider: string; prompt: string; requestId?: string }) => Promise<RelayReply>;
+   request?: (input: { provider: string; prompt: string; requestId?: string }, onProgress?: (diagnostics: string) => void) => Promise<RelayReply>;
 @@ -21,7 +23,7 @@ interface Props {
  }
  const normalize = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -188,7 +188,7 @@ index 40fa9f54..c122fbc6 100755
      onDismissShowQuickSelectFtue?: () => void;
 +    japaneseService?: Service;
      inTutorial?: boolean;
-     jsonRelayRequest?: (input: { provider: string; prompt: string; requestId?: string }) => Promise<{ ok: boolean; response?: string; error?: string }>;
+     jsonRelayRequest?: (input: { provider: string; prompt: string; requestId?: string }, onProgress?: (diagnostics: string) => void) => Promise<{ ok: boolean; response?: string; error?: string; diagnostics?: string }>;
  }
 @@ -232,6 +236,7 @@ const AnkiDialog = ({
      showQuickSelectFtue,
@@ -533,8 +533,8 @@ index 9aff1d5e..f70fcaec 100755
 +    const japaneseService=useCallback((payload:any)=>bridge.sendMessageFromServerAndExpectResponse(
 +        {command:'japanese-study',messageId:uuidv4(),payload} as any,60000),[bridge]);
      const jsonRelayRequest = useCallback(
-         async ({ provider, prompt, requestId }: { provider: string; prompt: string; requestId?: string }) => {
-             return bridge.sendMessageFromServerAndExpectResponse(
+         async ({ provider, prompt, requestId }: { provider: string; prompt: string; requestId?: string }, onProgress?: (diagnostics: string) => void) => {
+             const unsubscribe = provider==='gemini' && requestId && onProgress ? bridge.addClientMessageListener((message:any)=>{
 @@ -421,6 +423,7 @@ export default function AnkiUi({ bridge }: Props) {
                          openCardSelectDialogActionRef={openCardSelectDialogActionRef}
                          initialCardSelectDialogOpen={initialCardSelectDialogOpen}

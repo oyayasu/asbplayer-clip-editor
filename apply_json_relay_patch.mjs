@@ -102,7 +102,7 @@ fs.copyFileSync('JsonRelayBackground.ts',path.join(root,'extension/src/services/
 {
  const f='common/components/AnkiDialog.tsx';
  let s=read(f);
- s=replace(s,'    inTutorial?: boolean;\n}','    inTutorial?: boolean;\n    jsonRelayRequest?: (input: { provider: string; prompt: string; requestId?: string }) => Promise<{ ok: boolean; response?: string; error?: string }>;\n}','Anki dialog relay prop');
+ s=replace(s,'    inTutorial?: boolean;\n}','    inTutorial?: boolean;\n    jsonRelayRequest?: (input: { provider: string; prompt: string; requestId?: string }, onProgress?: (diagnostics: string) => void) => Promise<{ ok: boolean; response?: string; error?: string; diagnostics?: string }>;\n}','Anki dialog relay prop');
  s=replace(s,'    inTutorial,\n}: AnkiDialogProps) => {','    inTutorial,\n    jsonRelayRequest,\n}: AnkiDialogProps) => {','Anki dialog relay destructuring');
  s=replace(s,'                    <AiDefinitionPanel\n                        sentence={text}','                    <AiDefinitionPanel\n                        sentence={text}\n                        request={jsonRelayRequest}','pass relay request to panel');
  write(f,s);
@@ -113,11 +113,15 @@ fs.copyFileSync('JsonRelayBackground.ts',path.join(root,'extension/src/services/
  const anchor="    const showAnkiDialogQuickSelectFtue = !isMobile && ftueHasSeenAnkiDialogQuickSelect === false;";
  const callback=[
  "    const jsonRelayRequest = useCallback(",
- "        async ({ provider, prompt, requestId }: { provider: string; prompt: string; requestId?: string }) => {",
- "            return bridge.sendMessageFromServerAndExpectResponse(",
- "                { command: 'json-relay', messageId: uuidv4(), provider, prompt, requestId } as any,",
- "                800_000",
- "            );",
+ "        async ({ provider, prompt, requestId }: { provider: string; prompt: string; requestId?: string }, onProgress?: (diagnostics: string) => void) => {",
+ "            const unsubscribe = provider==='gemini' && requestId && onProgress ? bridge.addClientMessageListener((message:any)=>{",
+ "                if(message.command==='json-relay-progress' && message.requestId===requestId && typeof message.diagnostics==='string')onProgress(message.diagnostics);",
+ "            }) : undefined;",
+ "            try {",
+ "                return await bridge.sendMessageFromServerAndExpectResponse(",
+ "                    { command: 'json-relay', messageId: uuidv4(), provider, prompt, requestId } as any, 800_000",
+ "                );",
+ "            } finally {unsubscribe?.();}",
  "        },",
  "        [bridge]",
  "    );",
@@ -140,19 +144,27 @@ for (const f of ['extension/src/controllers/anki-ui-controller.ts','extension/sr
  "                            });",
  "                            const ticket = relayResult;",
  "                            lastDiagnostics=ticket?.diagnostics || lastDiagnostics;",
+ "                            const progress=(channel:string)=>{",
+ "                                if(relayMessage.provider==='gemini')client.sendMessage({command:'json-relay-progress',requestId:relayMessage.requestId,diagnostics:lastDiagnostics+' bridge='+channel});",
+ "                            };",
+ "                            if(ticket?.pending)progress('started');",
  "                            const until = Date.now()+780_000;",
  "                            let interruptions=0;",
  "                            while (relayResult?.pending && Date.now()<until) {",
  "                                await new Promise(resolve=>setTimeout(resolve,1000));",
+ "                                const slow=relayMessage.provider==='gemini'?setTimeout(()=>progress('awaiting-status'),2500):undefined;",
  "                                try {",
  "                                    relayResult=await browser.runtime.sendMessage({action:'ASB_RELAY_RESULT',tabId:ticket.tabId,requestId:ticket.requestId,provider:relayMessage.provider});",
  "                                    if(!relayResult || relayResult.interrupted)throw Error('Result channel unavailable');",
  "                                    lastDiagnostics=relayResult.diagnostics || lastDiagnostics;",
+ "                                    if(relayResult.pending)progress(relayResult.tabState||'connected');",
+ "                                    else if(relayMessage.provider==='gemini' && relayResult.tabState)relayResult.diagnostics=(relayResult.diagnostics||lastDiagnostics)+' bridge='+relayResult.tabState;",
  "                                    interruptions=0;",
  "                                } catch {",
+ "                                    progress('retrying-status');",
  "                                    if(++interruptions>=4)throw Error('Response delivery interrupted between the AI tab and editor. Check that the AI tab is still open.');",
  "                                    relayResult={pending:true};",
- "                                }",
+ "                                } finally {clearTimeout(slow);}",
  "                            }",
  "                            if(relayResult?.pending)throw Error('Response delivery timed out after submission.');",
  "                            } catch(e) {relayResult={ok:false,error:'Response delivery interrupted between the AI tab and editor. Check the AI conversation before retrying.',diagnostics:lastDiagnostics+' bridge=interrupted'};}",

@@ -17,7 +17,7 @@ import {escapeHtml} from './Readings';
 export type Service=(message:any)=>Promise<any>;
 type MediaProps={audioClip?:AudioClip;image?:MediaFragment;fileBacked?:boolean;source?:string};
 type Props=MediaProps & {captureKey?:string; sentenceHost?:HTMLElement|null; sentence:string;initialTerm:string;prefs:Preferences;save:(p:Preferences)=>void;service:Service;
-    relay?:(v:{provider:string;prompt:string;requestId?:string})=>Promise<RelayReply>;
+    relay?:(v:{provider:string;prompt:string;requestId?:string},onProgress?:(diagnostics:string)=>void)=>Promise<RelayReply>;
     onFields:(fields:Record<string,string>|null)=>void};
 function saved(k:string,d:string){try{return localStorage.getItem(k)||d;}catch{return d;}}
 function persist(k:string,v:string){try{localStorage.setItem(k,v);}catch{/* private browsing */}}
@@ -98,7 +98,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
     const active=useRef(true);
     const revision=useRef(0);
     useLayoutEffect(()=>{active.current=true;return()=>{active.current=false;onFields(null);};},[onFields]);
-    useLayoutEffect(()=>{++revision.current;},[provider,mode]);
+    useLayoutEffect(()=>{++revision.current;setDiagnostic('');},[provider,mode]);
     useEffect(()=>{let live=true;
         service({op:'read',texts:[id.sentence,...id.focusTerms]}).then(r=>{
             if(!live)return;if(!r.tokens)throw Error(r.error||'Offline readings unavailable.');
@@ -135,7 +135,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
         catch(e){if(active.current&&current===revision.current)setError((e as Error).message);return;}
         if(!active.current||current!==revision.current)return;
         ++revision.current;
-        setDraft(s);include(!!s.production);setEditingRaw(false);setRaw(input);setDirty(true);setError('');applied();
+        setDraft(s);include(!!s.production);setEditingRaw(false);setRaw(input);setDirty(true);setError('');applied();return true;
     }
     const modelPrompt=useMemo(()=>prompt(id),[id]);
     async function fill(){
@@ -152,11 +152,18 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
             }catch{/* The response channel is authoritative. */}
         },1000);
         try{if(!relay)throw Error('Automatic mode requires the extension editor.');
-            const r=await relay({provider,prompt:modelPrompt,requestId});waiting=false;if(!active.current)return;
+            const input={provider,prompt:modelPrompt,requestId};
+            const r=provider==='gemini'?await relay(input,text=>{
+                if(waiting && active.current && revision.current===requestedRevision)setDiagnostic(text);
+            }):await relay(input);
+            waiting=false;if(!active.current)return;
             if(revision.current!==requestedRevision)return;
             setDiagnostic((r.diagnostics||ticket)+(r.ok?' editor=validating':' editor=relay-failed'));
             if(!r.ok)throw Error(r.error||'Relay failed');
-            setPhase('Validating response…');setRaw(r.response||'');setEditingRaw(true);await apply(r.response||'');
+            setPhase('Validating response…');setRaw(r.response||'');setEditingRaw(true);
+            const imported=await apply(r.response||'');
+            if(provider==='gemini' && imported && active.current && revision.current===requestedRevision+1)
+                setDiagnostic((r.diagnostics||ticket)+' editor=filled');
         }catch(e){if(active.current&&requestedRevision===revision.current)setError((e as Error).message);}finally{waiting=false;window.clearInterval(poll);if(active.current)setPhase('');}
     }
     function editor(k:'register'|'whenToUse'|'chunks'|'focusNotes'|'patterns'|'examples'|'details'){
@@ -193,7 +200,7 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
         {copied&&mode==='manual'&&!dirty&&<Typography variant="caption" role="status">Prompt copied.</Typography>}
         {showPrompt&&<TextField multiline value={modelPrompt} label="Copy this prompt"/>}
         {error&&<Typography variant="body2" color="error" role="alert">{error}</Typography>}
-        {error&&mode==='automatic'&&diagnostic&&<RelayDiagnostics text={diagnostic+(diagnostic.endsWith('editor=validating')?(error.startsWith('JSON')?' validation=json-failed':' validation=study-failed'):'')}/>}
+        {(error||provider==='gemini')&&mode==='automatic'&&diagnostic&&<RelayDiagnostics pending={!!phase&&provider==='gemini'} text={diagnostic+(error&&diagnostic.endsWith('editor=validating')?(error.startsWith('JSON')?' validation=json-failed':' validation=study-failed'):'')}/>}
         {(error.startsWith('production.')||error.startsWith('production:'))&&editingRaw&&<Button onClick={()=>void apply(raw,true)}>Import comprehension only</Button>}
         <details ref={rawEditor}><summary>Review or correct JSON</summary>
             <TextField fullWidth multiline maxRows={9} label="Japanese JSON" value={raw} onPaste={e=>{

@@ -131,14 +131,56 @@ function geminiCode(turn,requestId){
   if(copies.size>1)throw Error('Multiple different Gemini code blocks have the current receipt. Review the response.');
   return copies.values().next().value;
 }
-function revealGeminiTurn(user){
+// Per-Fill measurements. Never retain node text, attributes, hrefs or selectors in the report.
+function geminiObservation(){
+  let submitted,mutated,historyMutation,lastHidden='',beforeVisible='',ended='',anchor=null;
+  const m={turns:0,eligible:0,user:'unseen',chars:0,codeGap:false,receipt:'unseen',stop:false,turnDone:false,
+    collection:'preparing',scrollAttempts:0,scrollMoves:0,scrollEvents:0,visibilityChanges:0};
+  function viewport(){
+    const history=anchor?.closest('infinite-scroller') || document.querySelector('infinite-scroller');
+    // The measured scroll owner can differ from the tag that wraps the message history.
+    for(let el=anchor?.parentElement || history;el && el!==document.body;el=el.parentElement){
+      if(el.scrollHeight>el.clientHeight && /(scroll|auto|overlay)/.test(getComputedStyle(el).overflowY))
+        return {node:el,kind:el===history?'history':'ancestor'};
+    }
+    if(history)return {node:history,kind:'history'};
+    return {node:document.scrollingElement,kind:document.scrollingElement?'document':'none'};
+  }
+  function snapshot(){
+    if(ended)return ended;
+    const now=Date.now(),age=t=>t===undefined?'none':String(Math.max(0,now-t));
+    const {node,kind}=viewport();
+    const current=Object.entries({...m,submittedMs:age(submitted),mutationAgeMs:age(mutated),historyMutationAgeMs:age(historyMutation),
+      visibility:document.visibilityState,focus:document.hasFocus(),viewport:kind,top:Math.round(node?.scrollTop||0),
+      height:node?.clientHeight||0,contentHeight:node?.scrollHeight||0}).map(([k,v])=>k+'='+v).join(' ');
+    if(document.hidden)lastHidden=current;
+    return beforeVisible?current+'\nbeforeVisible '+beforeVisible:current;
+  }
+  return {m,snapshot,visibility(){m.visibilityChanges++;if(!document.hidden && lastHidden && !beforeVisible)beforeVisible=lastHidden;},setAnchor(el){anchor=el;},submit(){submitted=Date.now();m.collection='awaiting-ack';},
+    mutation(records){
+      mutated=Date.now();
+      if(records.some(record=>{
+        const el=record.target.nodeType===Node.ELEMENT_NODE?record.target:record.target.parentElement;
+        return el?.closest('infinite-scroller,model-response,message-content,user-query');
+      }))historyMutation=mutated;
+    },
+    scroll(event){
+      if(event.target===document || (event.target instanceof Element && (event.target.contains(anchor)||anchor?.contains(event.target))))m.scrollEvents++;
+    },
+    finish(){ended=snapshot();anchor=null;},
+  };
+}
+function revealGeminiTurn(user,observation){
   // Only move the conversation viewport containing our submitted user turn while
   // the tab is hidden. Never activate the tab, scroll the page or touch another chat.
   const history=user.closest('infinite-scroller');
   for(const viewport of [history,history?.closest('.chat-history-scroll-container')]){
     if(!viewport || viewport.scrollHeight<=viewport.clientHeight)continue;
     if(viewport.scrollHeight-viewport.clientHeight-viewport.scrollTop>1){
+      const previous=viewport.scrollTop;
+      observation.m.scrollAttempts++;
       viewport.scrollTop=viewport.scrollHeight;
+      if(viewport.scrollTop!==previous)observation.m.scrollMoves++;
       // Hidden documents may postpone native scroll notifications until another
       // rendering opportunity. Notify the viewport listener about the actual move.
       viewport.dispatchEvent(new Event('scroll'));
@@ -316,7 +358,7 @@ function fill(el,message){
     el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
   }
 }
-async function perform(prompt,requestId,diagnostic) {
+async function perform(prompt,requestId,diagnostic,gemini) {
   if(active)throw Error('This AI tab is already processing a request.');
   active=true;
   const config=profile();
@@ -343,8 +385,8 @@ async function perform(prompt,requestId,diagnostic) {
     let wake, timer, waitingForHydration=false;
     const signal=()=>{if(wake){const resolve=wake;wake=undefined;clearTimeout(timer);resolve();}};
     let scheduled;
-    const observer=new MutationObserver(()=>{
-      if(config.id==='gemini'){signal();return;}
+    const observer=new MutationObserver(records=>{
+      if(gemini){gemini.mutation(records);signal();return;}
       if(!scheduled)scheduled=setTimeout(()=>{scheduled=undefined;signal();},120);
     });
     observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,
@@ -377,8 +419,14 @@ async function perform(prompt,requestId,diagnostic) {
     };
     // An SPA can replace several history entries between observer/poll ticks.
     globalThis.navigation?.addEventListener('currententrychange',observePath);
+    const visibility=()=>{gemini.visibility();signal();};
+    if(gemini){
+      document.addEventListener('visibilitychange',visibility);
+      document.addEventListener('scroll',gemini.scroll,true);
+    }
     try{
       diagnostic.method=method;diagnostic.stage='confirmation';diagnostic.ack='unconfirmed';
+      gemini?.submit();
       dispatch();
       function confirm(reason){
         if(diagnostic.ack!=='unconfirmed')return;
@@ -408,16 +456,32 @@ async function perform(prompt,requestId,diagnostic) {
         const afterUser=turn=>!latestUser || (!ourPrompt && !needsCorrelation) ||
           !!(latestUser.compareDocumentPosition(turn)&Node.DOCUMENT_POSITION_FOLLOWING);
         const fresh=[];
-        for(const turn of responses(config)){
+        const turns=responses(config);
+        if(gemini){
+          gemini.setAnchor(ourPrompt?latestUser:null);
+          Object.assign(gemini.m,{turns:turns.length,eligible:0,chars:0,receipt:'unseen',codeGap:false,
+            user:ourPrompt?'matched':latestUser?'other':'unmounted',stop:streaming,turnDone:false,collection:'awaiting-turn'});
+        }
+        for(const turn of turns){
           const id=messageId(turn);
           if(!afterUser(turn))continue;
           const existing=baselineNodes.has(turn)||previousIds.has(id);
           // A provider may reuse even the original message element. Only the new receipt
           // can establish ownership of content in a baseline turn.
-          if(existing && turn!==before.at(-1))continue;
+          // A virtualized Gemini history can recycle any baseline element. Require the
+          // complete current receipt below before it becomes eligible for import.
+          if(existing && turn!==before.at(-1) && (!gemini || !turn.textContent.includes(requestId)))continue;
+          if(gemini)gemini.m.eligible++;
           const value=(config.id==='gemini' && geminiCode(turn,requestId)) || responseText(turn);
+          if(gemini){
+            gemini.m.chars=Math.max(gemini.m.chars,value.length);
+            gemini.m.collection=value?'checking-ownership':'awaiting-text';
+            gemini.m.codeGap ||= !!turn.querySelector('.cm-gap');
+            gemini.m.turnDone ||= isComplete(config,turn);
+          }
           if(!value || previousTexts.has(value) && !ourPrompt)continue;
           const marker=receiptOf(value);
+          if(gemini && value.includes('"_asbReceipt"'))gemini.m.receipt=marker?.id===requestId?'matched':marker?.id?'different':'partial';
           if(marker?.id!==undefined && marker.id!==requestId)continue;
           const receipt=marker?.id===requestId && marker.last;
           if(needsCorrelation && !receipt && (!ourPrompt || previousTexts.has(value) || value.includes('"_asbReceipt"')))continue;
@@ -425,7 +489,7 @@ async function perform(prompt,requestId,diagnostic) {
           if(!existing||receipt)fresh.push({turn,id,value,receipt});
         }
         if(config.id==='gemini' && document.hidden && ourPrompt && !fresh.some(reply=>reply.receipt))
-          waitingForHydration=revealGeminiTurn(latestUser) || waitingForHydration;
+          waitingForHydration=revealGeminiTurn(latestUser,gemini) || waitingForHydration;
         if(!fresh.length){
           // Unknown provider layout: the complete, unguessable receipt can identify a reply even
           // when no recognized author container exists. Never scrape an uncorrelated page-wide answer.
@@ -456,7 +520,15 @@ async function perform(prompt,requestId,diagnostic) {
           // A mounted footer can precede hydration of a virtualized code body.
           // Keep observing incomplete JSON in Gemini even when its turn actions exist.
           const needsFullCode=config.id==='gemini' && (waitingForHydration || turn.querySelector('.cm-gap'));
+          if(gemini){
+            const anchored=ourPrompt?latestUser:turn;
+            gemini.setAnchor(anchored);
+            Object.assign(gemini.m,{chars:value.length,collection:inFlight?'streaming':
+              needsFullCode && !receipt?'awaiting-full-code':evidence?'settling':'awaiting-completion'});
+            if(receipt)gemini.m.receipt='matched';
+          }
           if(!inFlight && (!needsFullCode || receipt) && evidence && Date.now()-changed>=2000){
+            if(gemini)gemini.m.collection='collected';
             diagnostic.stage='collected';diagnostic.extraction='delivered';
             console.info('[ASB relay]',requestId.slice(0,8),config.id,'response collected',evidence);
             return latest;
@@ -470,16 +542,21 @@ async function perform(prompt,requestId,diagnostic) {
         'Submission could not be confirmed.':'Prompt submitted; no matching assistant response detected.';
       throw Error(stage+' Visible tab: '+!document.hidden+'. Generation indicator seen: '+sawBusy+'.');
     }finally{
+      if(gemini){
+        document.removeEventListener('visibilitychange',visibility);
+        document.removeEventListener('scroll',gemini.scroll,true);
+      }
       globalThis.navigation?.removeEventListener('currententrychange',observePath);
       checkNow=undefined;observer.disconnect();clearTimeout(scheduled);clearTimeout(timer);wake=undefined;
     }
-  } finally { active=false; }
+  } finally { gemini?.finish();active=false; }
 }
 
 function report(current,message){
   const result=current.result || {ok:true,pending:true};
   if(!message.includeDiagnostics)return result;
-  return {...result,diagnostics:Object.entries(current.diagnostic).map(([k,v])=>k+'='+v).join(' ')};
+  const summary=Object.entries(current.diagnostic).map(([k,v])=>k+'='+v).join(' ');
+  return {...result,diagnostics:current.gemini?summary+'\n'+current.gemini.snapshot():summary};
 }
 let job;
 chrome.runtime.onMessage.addListener((message,_sender,reply)=>{
@@ -500,9 +577,10 @@ chrome.runtime.onMessage.addListener((message,_sender,reply)=>{
       stage:'composer',composer:'missing',remounts:0,insertion:'pending',control:'unknown',method:'none',ack:'none',
       route:'unchanged',generation:'idle',response:'none',completion:'none',extraction:'pending',messaging:'connected'}};
 
+    if(profile().id==='gemini')current.gemini=geminiObservation();
     job=current;
     const prompt='For this request, append "_asbReceipt": "'+id+'" as the LAST top-level property in your completed JSON object.\n'+String(message.prompt||'');
-    perform(prompt,id,current.diagnostic).then(response=>{current.result={ok:true,response};},
+    perform(prompt,id,current.diagnostic,current.gemini).then(response=>{current.result={ok:true,response};},
       error=>{current.result={ok:false,error:'['+profile().id+' '+id.slice(0,8)+'] '+error.message};})
       .finally(()=>setTimeout(()=>{if(job===current)job=undefined;},120000));
     reply(report(current,message));

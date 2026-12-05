@@ -535,8 +535,8 @@ index f70fcaec..c090b583 100755
 -        {command:'japanese-study',messageId:uuidv4(),payload} as any,60000),[bridge]);
 +        {command:'japanese-study',messageId:uuidv4(),payload} as any,payload.op==='scene-record'?150000:60000),[bridge]);
      const jsonRelayRequest = useCallback(
-         async ({ provider, prompt, requestId }: { provider: string; prompt: string; requestId?: string }) => {
-             return bridge.sendMessageFromServerAndExpectResponse(
+         async ({ provider, prompt, requestId }: { provider: string; prompt: string; requestId?: string }, onProgress?: (diagnostics: string) => void) => {
+             const unsubscribe = provider==='gemini' && requestId && onProgress ? bridge.addClientMessageListener((message:any)=>{
 diff --git a/extension/src/ui/components/SettingsPage.tsx b/extension/src/ui/components/SettingsPage.tsx
 index 1e7ac9b9..b27ceba0 100644
 --- a/extension/src/ui/components/SettingsPage.tsx

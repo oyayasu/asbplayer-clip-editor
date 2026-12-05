@@ -120,3 +120,29 @@ test('the failure disclosure copies the diagnostic, excluding the error message 
         expect(host.textContent).toContain('Copied.');
     }finally{act(()=>root.unmount());host.remove();}
 });
+
+test('Gemini diagnostics can be copied during Fill and after Japanese fields are populated in the same editor',async()=>{
+    const host=document.createElement('div');document.body.append(host);
+    const root=createRoot(host),onFields=jest.fn(),writeText=jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText}});
+    localStorage.setItem('asb-json-relay-provider','gemini');
+    localStorage.setItem('asb-json-relay-mode','automatic');
+    let report!:(line:string)=>void,finish!:(r:{ok:boolean;response:string;diagnostics:string})=>void;
+    const relay=jest.fn((_input:unknown,onProgress?:(line:string)=>void)=>{report=onProgress!;return new Promise<{ok:boolean;response:string;diagnostics:string}>(resolve=>{finish=resolve;});});
+    const button=(name:string)=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent===name)!;
+    const service=async({texts=[]}:{texts?:string[]})=>({tokens:texts.map(text=>[{text}])});
+    try{
+        await act(async()=>root.render(<Panel sentence={question.sentence} initialTerm="" prefs={defaults}
+            save={jest.fn()} service={service} relay={relay} onFields={onFields}/>));
+        await act(async()=>button('Fill').click());
+        await act(async()=>report('provider=gemini collection=awaiting-turn visibility=hidden'));
+        const details=Array.from(host.querySelectorAll('details')).find(d=>d.querySelector('summary')?.textContent==='Relay diagnostics')!;
+        act(()=>details.querySelector('summary')!.click());
+        await act(async()=>button('Copy diagnostics').click());
+        expect(writeText.mock.calls[0][0]).toMatch(/collection=awaiting-turn visibility=hidden editorSampleAgeMs=\d+/);
+        await act(async()=>finish({ok:true,response:JSON.stringify(question),diagnostics:'provider=gemini receipt=matched'}));
+        expect(onFields.mock.calls.at(-1)?.[0].ProductionCue).toBe(question.production.cue);
+        await act(async()=>button('Copy diagnostics').click());
+        expect(writeText.mock.calls.at(-1)![0]).toBe('provider=gemini receipt=matched editor=filled');
+    }finally{act(()=>root.unmount());host.remove();localStorage.clear();}
+});

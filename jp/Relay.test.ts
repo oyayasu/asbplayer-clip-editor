@@ -419,3 +419,52 @@ test('Gemini hydrates the submitted turn in a hidden infinite scroller and ignor
         expect(offset).toBeGreaterThan(0);
     }finally{Reflect.deleteProperty(document,'hidden');}
 });
+
+test('Gemini can recycle an earlier assistant element for the submitted turn without a foreground remount',async()=>{
+    const id='gemini-recycle-private-id',run=provider({hostname:'gemini.google.com',pathname:'/app/private-conversation'});
+    document.body.innerHTML='<infinite-scroller><model-response><message-content>first</message-content></model-response><model-response><message-content>second</message-content></model-response></infinite-scroller><input-area-v2><textarea></textarea><button aria-label="Enviar mensagem"></button></input-area-v2>';
+    const history=document.querySelector('infinite-scroller')!;
+    const recycled=history.firstElementChild!;
+    const complete=JSON.stringify({ja:'明日は晴れる。'.repeat(900),_asbReceipt:id});
+    document.querySelector('button')!.onclick=()=>{
+        const input=document.querySelector('textarea')!;
+        const user=document.createElement('user-query');user.textContent=input.value;input.value='';history.append(user,recycled);
+        recycled.innerHTML='<message-content><code-block><pre></pre></code-block></message-content>';
+        const code=recycled.querySelector('pre')!;
+        code.textContent=JSON.stringify({mentioned:id,_asbReceipt:'old'});
+        setTimeout(()=>{code.textContent=complete.slice(0,-2);},2000);
+        setTimeout(()=>{code.textContent=complete;},6000);
+    };
+    run('RUN',id,'Private vocabulary and sentence');await jest.advanceTimersByTimeAsync(5500);
+    const pending=run('STATUS',id,'',true);
+    expect(pending.pending).toBe(true);
+    for(const field of ['submittedMs=', 'turns=2', 'user=matched','chars=', 'mutationAgeMs=', 'historyMutationAgeMs=',
+        'visibility=', 'focus=', 'viewport=', 'scrollAttempts=', 'scrollMoves=', 'collection='])expect(pending.diagnostics).toContain(field);
+    for(const secret of [id,'private-conversation','Private vocabulary','明日は晴れる','"ja"'])expect(pending.diagnostics).not.toContain(secret);
+    await jest.advanceTimersByTimeAsync(6000);
+    const finished=run('STATUS',id,'',true);
+    expect(finished.response).toBe(complete);
+    expect(finished.diagnostics).toContain('receipt=matched');
+    expect(finished.diagnostics).toContain('collection=collected');
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(run('STATUS',id,'',true).diagnostics).toBe(finished.diagnostics);
+});
+
+test('Gemini status distinguishes a frozen tab, delivery after thaw and a discarded document without sending another prompt',async()=>{
+    const {transpile,ModuleKind}=require('typescript');
+    const script=transpile(readFileSync(resolve(__dirname,'../../../extension/src/services/json-relay-background.ts'),'utf8'),{module:ModuleKind.CommonJS});
+    const tab={id:12,url:'https://gemini.google.com/app/test',active:false,frozen:true,discarded:false};
+    let listener!:Function;
+    const sendMessage=jest.fn(async()=>({ok:true,response:'received',diagnostics:'stage=collected'}));
+    const api={runtime:{onMessage:{addListener:(fn:Function)=>listener=fn}},tabs:{get:async()=>tab,sendMessage}};
+    const exported:any={};new Function('browser','exports',script)(api,exported);exported.initJsonRelay();
+    const read=()=>new Promise(resolve=>listener({action:'ASB_RELAY_RESULT',provider:'gemini',tabId:tab.id,requestId:'test-id'},{},resolve));
+    expect(await read()).toEqual({ok:true,pending:true,tabState:'frozen'});
+    expect(sendMessage).not.toHaveBeenCalled();
+    tab.frozen=false;
+    expect(await read()).toMatchObject({response:'received',tabState:'background-tab'});
+    tab.discarded=true;
+    expect(await read()).toMatchObject({ok:false,tabState:'discarded'});
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(sendMessage).toHaveBeenCalledWith(tab.id,expect.objectContaining({action:'STATUS',requestId:'test-id'}));
+});

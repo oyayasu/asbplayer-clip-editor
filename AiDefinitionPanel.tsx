@@ -17,7 +17,7 @@ import { buildAIPrompt, parseAIResult, mergeAIResult, type AIResult, type AIMean
 interface Props {
   sentence: string;
   entries: VocabularyEntry[];
-  request?: (input: { provider: string; prompt: string; requestId?: string }) => Promise<RelayReply>;
+  request?: (input: { provider: string; prompt: string; requestId?: string }, onProgress?: (diagnostics: string) => void) => Promise<RelayReply>;
   onEntriesChange: (updater: (previous: VocabularyEntry[]) => VocabularyEntry[]) => void;
   showEntryFields?: boolean;
 }
@@ -117,7 +117,9 @@ export default function AiDefinitionPanel({ sentence, entries, request, onEntrie
     setMessage('');
     try {
       if (!request) throw Error('Automatic relay is unavailable in this editor context.');
-      const result = await request({ provider, prompt, requestId });
+      const result = provider==='gemini' ? await request({provider,prompt,requestId}, text=>{
+        if(mounted.current && currentRequest.current===key)setDiagnostic(text);
+      }) : await request({ provider, prompt, requestId });
       if (!mounted.current || currentRequest.current !== key) return;
       setDiagnostic((result?.diagnostics||ticket)+(result?.ok?' editor=validating':' editor=relay-failed'));
       if (!result?.ok) throw Error(result?.error || 'Could not collect the AI response.');
@@ -127,6 +129,7 @@ export default function AiDefinitionPanel({ sentence, entries, request, onEntrie
         setResponse(raw);
         onEntriesChange(previous => mergeAIResult(previous, parsed));
         setImported({ result: parsed, signature });
+        if(provider==='gemini')setDiagnostic((result.diagnostics||ticket)+' editor=filled');
         setMessage('Definitions filled automatically. Review before exporting.');
       }
     } catch (cause) {
@@ -248,7 +251,7 @@ export default function AiDefinitionPanel({ sentence, entries, request, onEntrie
       </>
     )}
     {error && <Alert severity="warning" sx={{py:0}}>{error}</Alert>}
-    {mode==='automatic' && error && diagnostic && <RelayDiagnostics text={diagnostic+(diagnostic.endsWith('editor=validating')?' validation=english-failed':'')}/>}
+    {mode==='automatic' && (error || provider==='gemini') && diagnostic && <RelayDiagnostics pending={working && provider==='gemini'} text={diagnostic+(error && diagnostic.endsWith('editor=validating')?' validation=english-failed':'')}/>}
     {message && <Alert severity="success" sx={{py:0}}>{message}</Alert>}
     {activeEntries.map((entry, index) => {
       const data = available?.entries[index];

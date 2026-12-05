@@ -59,58 +59,73 @@ def automatic_flow(ctx, page, frame, previews):
     assert ai.url.endswith('/c/fixture-thread')
     assert ai.evaluate('window.promptData.sentence')==captured
     print('PASS background ChatGPT project initialization and canonical redirects through Fill, validation and Export readiness.',flush=True)
-    # Simulate a second provider, an old completed turn and a paused stream.
-    # The partial object is syntactically valid and matches the capture identity.
+    # Two Fills in the same conversation. The first turn is lazy-mounted in a
+    # real overflow viewport. The second recycles an earlier assistant element.
     ai.close()
     frame.get_by_label('AI tab').select_option('gemini')
     ai=ctx.new_page()
     ai.route('https://gemini.google.com/**',lambda r:r.fulfill(content_type='text/html',body=
-        '<infinite-scroller style="display:block;height:60px;overflow:auto"><div style="height:1000px"></div></infinite-scroller>'
+        '<infinite-scroller style="display:block;height:60px;overflow:auto"><div style="height:1000px"></div>'
+        '<model-response><message-content>old response</message-content></model-response>'
+        '<model-response><message-content>another old response</message-content></model-response></infinite-scroller>'
         '<input-area-v2><rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea>'
-        '<button aria-label="Send message">Send</button></input-area-v2>'
-        '<model-response><message-content>old answer</message-content>'
-        '<button aria-label="Copy response"></button></model-response>'))
-    ai.goto('https://gemini.google.com/')
-    ai.evaluate("""data=>{
-        document.querySelector('button').onclick=()=>{
-            const input=document.querySelector('.ql-editor');
-            window.promptData=JSON.parse(input.innerText.split('Quoted DATA: ').pop());
-            const receipt=JSON.parse(input.innerText.split('"_asbReceipt": ')[1].split(' as the LAST')[0]);
-            const history=document.querySelector('infinite-scroller');
-            const user=document.createElement('user-query');user.textContent=input.innerText;history.append(user);
-            input.replaceChildren();
-            const turn=document.createElement('model-response');
-            turn.innerHTML='<message-content><pre><code></code></pre></message-content>';
-            const code=turn.querySelector('code');
-            code.textContent=JSON.stringify({...data,translation:'still streaming'});
-            history.addEventListener('scroll',()=>{if(document.hidden)history.append(turn);},{once:true});
-            setTimeout(()=>{
-                code.textContent=JSON.stringify({...data,_asbReceipt:receipt});
-                const done=document.createElement('button');
-                done.setAttribute('aria-label','Copy response');
-                turn.append(done);
-            },4200);
-        };
-    }""",sample)
+        '<button aria-label="Send message">Send</button></input-area-v2>'))
+    ai.goto('https://gemini.google.com/app/asb-fixture')
     page.bring_to_front()
     ai.wait_for_function('document.hidden',polling=200,timeout=5000)
-    fill.click()
-    expect(frame.get_by_role('button',name='Generating response…')).to_be_visible(timeout=10000)
-    try:
-        expect(frame.get_by_role('textbox',name='Translation',exact=True)).to_have_value(sample['translation'],timeout=35000)
-    except AssertionError:
-        print('Gemini controlled fixture state:',ai.evaluate('''() => {
-            const viewport=document.querySelector('infinite-scroller');
-            return {hidden:document.hidden,offset:viewport.scrollTop,height:viewport.scrollHeight,
-                submitted:!!viewport.querySelector('user-query'),mounted:!!viewport.querySelector('model-response'),
-                complete:!!viewport.querySelector('button')};
-        }'''),flush=True)
-        raise
-    assert ai.evaluate('window.promptData.sentence')==captured
-    expect(export).to_be_enabled()
+    first_translation='Primeiro pedido recebido em segundo plano.'
+    ai.evaluate("""({sample,first})=>{
+        const scroller=document.querySelector('infinite-scroller'), recycled=scroller.querySelector('model-response');
+        window.verify={sends:0,visibleEvents:0,smallest:Infinity,receipts:new Set()};
+        const check=()=>{if(!document.hidden)window.verify.visibleEvents++};
+        document.addEventListener('visibilitychange',check);
+        document.querySelector('button').onclick=()=>{
+            check();
+            const step=++window.verify.sends, input=document.querySelector('.ql-editor');
+            window.promptData=JSON.parse(input.innerText.split('Quoted DATA: ').pop());
+            const receipt=JSON.parse(input.innerText.split('"_asbReceipt": ')[1].split(' as the LAST')[0]);
+            window.verify.receipts.add(receipt);
+            const user=document.createElement('user-query');user.textContent=input.innerText;scroller.append(user);
+            input.replaceChildren();
+            const turn=step===1?document.createElement('model-response'):recycled;
+            turn.innerHTML='<message-content><code-block><pre><code></code></pre></code-block></message-content>';
+            const code=turn.querySelector('code');
+            code.textContent=JSON.stringify({...sample,translation:'fragmento de teste',_asbReceipt:'old'});
+            if(step===1)scroller.addEventListener('scroll',()=>{check();scroller.append(turn);},{once:true});
+            else scroller.append(turn);
+            // Scale a valid optional explanation to exercise a long code block without changing capture identity.
+            const details=sample.details.map(item=>({...item,explanation:Array(36).fill(item.explanation).join(' ')}));
+            const raw=JSON.stringify({...sample,details,translation:step===1?first:sample.translation,_asbReceipt:receipt},null,10);
+            window.verify.smallest=Math.min(window.verify.smallest,raw.length);
+            setTimeout(()=>{check();code.textContent=raw.slice(0,-2);},1500);
+            setTimeout(()=>{
+                check();code.textContent=raw;
+                const done=document.createElement('button');done.setAttribute('aria-label','Copy response');turn.append(done);
+            },6500);
+        };
+    }""",{'sample':sample,'first':first_translation})
     card=frame.frame_locator('iframe[title="Japanese card preview"]')
-    expect(card.locator('.line')).to_have_text(captured)
-    assert ai.evaluate("document.hidden && document.querySelector('infinite-scroller').scrollTop>0")
+    for step,translation in enumerate((first_translation,sample['translation']),1):
+        fill.click()
+        expect(frame.get_by_role('button',name='Generating response…')).to_be_visible(timeout=12000)
+        if not diagnostics.evaluate('el=>el.open'):diagnostics.locator('summary').click()
+        metrics=diagnostics.locator('code')
+        expect(metrics).to_contain_text('visibility=hidden',timeout=12000)
+        expect(metrics).to_contain_text('bridge=background-tab')
+        expect(diagnostics.get_by_role('button',name='Copy diagnostics')).to_be_visible()
+        expect(frame.get_by_role('textbox',name='Translation',exact=True)).to_have_value(translation,timeout=35000)
+        expect(metrics).to_contain_text('editor=filled')
+        expect(metrics).to_contain_text('receipt=matched')
+        expect(metrics).to_contain_text('collection=collected')
+        expect(card.locator('.line')).to_have_text(captured)
+        expect(export).to_be_enabled()
+        evidence=ai.evaluate("""() => ({hidden:document.hidden,visibleEvents:verify.visibleEvents,sends:verify.sends,
+            receipts:verify.receipts.size,length:verify.smallest,scrolled:document.querySelector('infinite-scroller').scrollTop>0})""")
+        assert evidence['hidden'] and evidence['visibleEvents']==0 and evidence['scrolled'],evidence
+        assert evidence['sends']==step and evidence['receipts']==step and evidence['length']>8000,evidence
+        assert ai.evaluate('window.promptData.sentence')==captured
+        print('PASS installed hidden Gemini Fill',step,'length',evidence['length'],'visible transitions',evidence['visibleEvents'],
+            'pending and final diagnostics, Japanese fields, rendered preview, Export enabled.',flush=True)
     if previews:
         frame.get_by_role('textbox',name='Translation',exact=True).evaluate("node=>node.scrollIntoView({block:'center'})")
         page.screenshot(path=previews/'editor-ready.png')
@@ -349,22 +364,27 @@ def public_automatic(frame):
                 print('PUBLIC',provider,'unverified: provider requires an interaction',flush=True)
                 continue
             page.bring_to_front()
+            ai.wait_for_function('document.hidden',polling=200,timeout=5000)
+            ai.evaluate("() => {window.asbProbeVisible=0;document.addEventListener('visibilitychange',()=>{if(!document.hidden)window.asbProbeVisible++})}")
             frame.get_by_role('combobox',name='AI tab').click()
             frame.get_by_role('option',name=provider,exact=True).click()
             fill=frame.get_by_role('button',name='Fill',exact=True)
             fill.click();started=True
             done=frame.get_by_text('Definitions filled automatically.',exact=False)
             failed=frame.get_by_text('Relay diagnostics',exact=True)
-            done.or_(failed).first.wait_for(timeout=75000)
+            fill.wait_for(state='visible',timeout=75000)
+            expect(fill).to_be_enabled(timeout=10000)
             if done.is_visible():
                 expect(frame.get_by_role('button',name='Export',exact=True)).to_be_enabled()
-                assert page.evaluate('!document.hidden')
+                assert page.evaluate('!document.hidden') and ai.evaluate('document.hidden && window.asbProbeVisible===0')
                 print('PUBLIC',provider,'PASS background Fill, English validation, field update and Export readiness',flush=True)
             else:
-                failed.click()
+                if not failed.locator('..').evaluate('el=>el.open'):failed.click()
                 print('PUBLIC',provider,'unverified:',frame.locator('details[open] code').inner_text(),flush=True)
-        except BrowserError:
-            print('PUBLIC',provider,'unverified: navigation or editor wait did not complete',flush=True)
+        except (BrowserError,AssertionError):
+            status=frame.locator('details').filter(has=frame.get_by_text('Relay diagnostics',exact=True)).locator('code')
+            print('PUBLIC',provider,'unverified: wait did not complete.',
+                status.text_content(timeout=1500) if started and provider=='Gemini' and status.count() else '',flush=True)
         finally:
             ai.close()
             if started:
