@@ -1,0 +1,62 @@
+name: Publish approved Chromium build 4e3d6089
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-chromium-4e3d6089.yml'
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-chromium-4e3d6089
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'oyayasu/asbplayer-clip-editor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify original artifact and publish immutable version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha=4e3d6089c05c9a828c8be36860fbafa12c1a3217
+          run=47454740949
+          artifact=15904547644
+          digest=40f98811a9af15a533c0bcb36bf9b54e66d79569a91becb8400b6b23ca628f7f
+          tag=automatic-chromium-4e3d6089
+          zip=asbplayer-automatic-chromium-4e3d6089.zip
+          test "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq '.conclusion + " " + .head_sha')" = "success $sha"
+          test "$(gh api "repos/$GH_REPO/actions/artifacts/$artifact" --jq '.name + " " + .digest + " " + (.workflow_run.id | tostring)')" = "build-automatic sha256:$digest $run"
+          gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > "$zip"
+          printf '%s  %s\n' "$digest" "$zip" | sha256sum -c -
+          unzip -tq "$zip"
+          unzip -p "$zip" manifest.json | jq -e '.manifest_version == 3 and (.name | type == "string")' >/dev/null
+          cat > release-notes.md <<'EOF'
+          Compilação de teste Chromium/Brave de 04/12/2026, preservada sem recompilação a partir do artefato original do GitHub Actions, com autorização do usuário. A versão estável anterior e o Firefox permanecem inalterados.
+
+          - Código-fonte: 4e3d6089c05c9a828c8be36860fbafa12c1a3217
+          - [Execução de validação](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/47454740949) concluída com sucesso.
+          - Inclui correção direcionada para reutilização de elementos de resposta do Gemini e diagnósticos de espera específicos da solicitação.
+          - O funcionamento na sessão autenticada pessoal do Brave ainda requer confirmação. A publicação preserva o instalador; não equivale à resolução definitiva do problema do Gemini.
+
+          **Instalação:** extraia o ZIP e carregue a pasta sem compactação em brave://extensions ou chrome://extensions. Para atualizar a extensão existente, mantenha a mesma pasta e recarregue a extensão; não a desinstale.
+
+          SHA-256: `40f98811a9af15a533c0bcb36bf9b54e66d79569a91becb8400b6b23ca628f7f`
+
+          Projeto derivado do asbplayer (AGPL-3.0-or-later), não publicado nas lojas de extensões.
+          EOF
+          if ! gh release view "$tag" --json tagName >/dev/null 2>&1; then
+            gh release create "$tag" "$zip" --target "$sha" --title "ASBPlayer Automatic — Chromium 4e3d6089 (teste)" --notes-file release-notes.md --prerelease --latest=false
+          fi
+          test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.assets[] | select(.name=="asbplayer-automatic-chromium-4e3d6089.zip") | .digest')" = "sha256:$digest"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.sha')" = "$sha"
+          gh release view "$tag" --json url,assets,isPrerelease
