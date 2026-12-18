@@ -1319,3 +1319,9 @@ In the editor choose Automatic, Gemini and Fill. Open **Relay diagnostics** whil
 | `beforeVisible` | When available, the last content-side hidden sample before the first return to a visible document. Compare it with the final sample for the same short request ID. |
 
 Snapshots contain structural measurements only. They stay in the editor unless explicitly copied. A missing mounted turn alone cannot establish whether the provider finished generating it.
+
+## December 17 — Japanese structural subtitles on Chromium
+
+Support Japanese SRT/ASS imports on the video tab (especially Stremio Web) without requiring Stremio to expose its imported track. Reuse asbplayer's timing, offset, offline readings, capture and the installed relay. Show the original with a secondary PT-BR structural line, or pair each Japanese block with its gloss. On-demand reveal must combine with either layout, by holding a key and optionally on pause. Preserve original Japanese order and punctuation. Keep natural card translation separate. Offer click-to-focus in the Japanese editor for a matching captured cue.
+
+Manual and explicit Automatic (ChatGPT/Gemini) should share validation, bounded sequential batches, progress, selective retry, local resume/cache by content across renames and streams, and JSON import/export. Never send media, paths or account details. No automatic transmission on file load. Reject mismatched episodes, stale replies and unsafe data. Keep English, existing notes, settings, media modes, and other browser branches intact. Deliver an unpacked Chromium ZIP without publishing a release.
