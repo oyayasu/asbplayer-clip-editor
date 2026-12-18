@@ -1,4 +1,8 @@
-# ASB PLAYER JSON-MANUAL
+# ASBPlayer · Chromium
+
+[Como usar as legendas japonesas em blocos no Brave](docs/japanese-study/legendas.md) · **Japanese subtitles** no menu da extensão. O painel lê arquivos locais e permite combinar blocos alinhados com tradução sob demanda. Para gerar a tradução, escolha o método manual ou inicie o envio em lotes a uma aba do ChatGPT ou Gemini.
+
+## Original manual workflow
 
 For Japanese sentence mining, see the [v2 installation packages, card previews and validation results](JAPANESE_LEARNING_VALIDATION.md).
 

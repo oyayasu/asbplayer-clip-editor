@@ -153,3 +153,30 @@ Base 4e3d6089c05c9a828c8be36860fbafa12c1a3217. In patched common, Jest --runInBa
 [Run 50214998857](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/50214998857) passed all 161 common tests, compilation, previous Chromium editor and relay cases, local SRT and first F8 reveal. The release assertion counted cached DOM too. Check the visible container separately. Locally the reader and security suites passed 170/170, the upstream subtitle controller passed 17/17 with the WXT alias and browser storage stub, and the isolated structural session suite passed 2/2. It generates 350 synthetic cues in 15 fake relay requests, restores retimed data, and rejects late results and concurrent requests.
 
 [Run 50215492078](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/50215492078) passed 161 common and two extension tests, tsc, WXT and packaging. The existing Chromium Show back click timed out waiting for a stable rendering frame after closing a separate review page. The harness now explicitly focuses the editor after closing each review page, retaining the visibility checks. The structural overlay assertions were not reached in this run.
+
+## Verified structural subtitle build for Brave
+
+[Run 50215966747](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/50215966747) passed on `2b4d79db83f964db7f100d4955bdb287a5ce531d` with upstream `2ccb722a88776958788b6b049a9e90bc675c0504`. [Installation ZIP](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/50215966747/artifacts/17191870060) · [Browser screenshots](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/50215966747/artifacts/17189764881) · [Guia em português](docs/japanese-study/legendas.md). Workflow artifacts have 14-day retention. No GitHub release was published.
+
+| Check | Observed result |
+| --- | --- |
+| Build | All sequential patch, English, dictionary and relay checks passed. The six common suites passed 161/161. The extension passed 2/2, including 350 synthetic cues in 15 requests, invalidation of a late reply, and protection against a concurrent job. TypeScript and WXT succeeded. |
+| Chrome for Testing 145 and Brave 1.100.59 | The installed popup loaded a local SRT. A manual batch submitted through the video binding displayed aligned blocks with offline ruby while F8 was down. Releasing F8 hid the Portuguese in the active overlay. Pause showed the single PT-BR line and playback hid it. A −1.5 s adjustment preserved the original cue. An exported JSON imported successfully. The same text in a renamed, retimed ASS recovered the saved translation. |
+| Automated translation | Both browsers sent 25 cues to a controlled ChatGPT page in batches of 24 and 1, with the popup closed after starting. The existing editor tests passed project redirects and two consecutive native hidden Gemini fills per browser with controlled replies. No authenticated ChatGPT or Gemini episode was tested. |
+| Stremio Web | Brave loaded the deployed player with controlled video, imported a local Japanese SRT, rendered the two translated blocks and hid them on switching to held reveal. A separate public cross-origin stream verified the recording restriction and Image fallback. Personal streams and direct access to files imported only into the site's own player remain unverified. |
+| Editor and Anki | Clicking そんな事を populated focus while Translation stayed empty. The existing desktop tests on a disposable Anki profile verified Japanese and English notes, schedules, retry identity, scene playback with embedded audio and the independent image path. |
+| Final download | 26,429,565 bytes. SHA-256 `7db3ca4c40c83c83298dec65f7e160e24693631a8a5c9396e4fddaeef6c6b612`. All 274 entries passed CRC. Checked archive paths, root manifest, relay source equality and compiled feature strings. The unpacked package passed 55 manifest resource checks, HTML script checks and all 12 dictionary checks. Reviewed the Brave popup, blocks, lines, focus and Stremio screenshots. |
+
+Reproduce using the ordered patch and dependency steps in [.github/workflows/build.yml](.github/workflows/build.yml). From the patched upstream root, run the following commands.
+
+```sh
+(cd common && pnpm test --runInBand components/japanese/Structural.test.ts components/japanese/Relay.test.ts components/japanese/Study.test.ts components/japanese/Panel.test.tsx anki/anki.test.ts settings/settings-provider.test.ts)
+(cd extension && pnpm test --runInBand --runTestsByPath src/services/japanese/StructuralSession.test.ts)
+pnpm --filter @project/extension run compile
+pnpm --filter @project/extension run build
+cd ..
+python jp/check-package.py asbplayer/extension/.output/chrome-mv3
+JP_HEADFUL=1 JP_PREVIEWS=card-previews xvfb-run -a python jp/browser-smoke.py asbplayer/extension/.output/chrome-mv3
+```
+
+Use the workflow's pinned Playwright focus adjustment, Brave executable, Stremio settings and disposable profile for full integration coverage. The separate six-line demonstration passed the local SRT reader and JSON import check. Neither a structural match nor the automated tests verify translation quality, subtle particle meaning or name readings. The real account's Gemini background behavior remains an open acceptance item.

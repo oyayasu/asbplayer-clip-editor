@@ -186,3 +186,7 @@ The ja-2 contract retains exact capture text. The importer can realign ASCII spa
 Blank English configurations resolve to the managed English model. Explicit English model and field selections take precedence. Japanese Export checks its own model, creates missing child decks and confirms the destination of each generated card. The scene selector shares its Stremio preference between both study languages. A remembered Video selection allows recording the current interval explicitly. Recording is restricted to eligible Stremio Web players. General image capture and local-file media retain their existing paths.
 
 [Builds, test evidence, screenshots and limitations](JAPANESE_LEARNING_VALIDATION.md)
+
+## Structural subtitles during playback
+
+On the Chromium branch, [Japanese subtitle playback](docs/japanese-study/legendas.md) uses the independent `asb-blocks-1` format. Keep Japanese source text and its order intact, group constructions by function and display the short PT-BR gloss beneath its Japanese span or within a second line. The learner can reveal either view on demand. For a matching capture, choosing a Japanese span adds an optional focus term. Keep the natural translation and the existing `ja-2` card analysis independent of these glosses. See [the December 17 requirements](NEXT_UPDATE_SPEC.md) and [verification](JAPANESE_LEARNING_VALIDATION.md#verified-structural-subtitle-build-for-brave).
