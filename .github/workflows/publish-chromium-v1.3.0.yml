@@ -1,0 +1,75 @@
+name: Publish approved Chromium build v1.3.0
+
+on:
+  push:
+    branches: [build-automatic]
+    paths:
+      - '.github/workflows/publish-chromium-v1.3.0.yml'
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-chromium-v1.3.0
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'oyayasu/asbplayer-clip-editor'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify original artifact and publish immutable version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha=2b4d79db83f964db7f100d4955bdb287a5ce531d
+          run=50215966747
+          artifact=17191870060
+          digest=7db3ca4c40c83c83298dec65f7e160e24693631a8a5c9396e4fddaeef6c6b612
+          tag=automatic-v1.3.0
+          zip=ASBPlayer-Japones-em-Blocos-Brave.zip
+          test "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq '.conclusion + " " + .head_sha')" = "success $sha"
+          test "$(gh api "repos/$GH_REPO/actions/artifacts/$artifact" --jq '.name + " " + .digest + " " + (.workflow_run.id | tostring)')" = "build-automatic sha256:$digest $run"
+          gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > "$zip"
+          printf '%s  %s\n' "$digest" "$zip" | sha256sum -c -
+          unzip -tq "$zip"
+          unzip -p "$zip" manifest.json | jq -e '.manifest_version == 3 and (.name | type == "string")' >/dev/null
+          cat > release-notes.md <<'EOF'
+          **Japonês em blocos para Brave e Chrome**
+
+          - Carregue sua legenda japonesa SRT, ASS ou VTT em **Japanese subtitles → Load subtitles** no Stremio Web.
+          - Escolha blocos alinhados ou duas linhas. Segure **F8** para revelar o português na ordem japonesa ou selecione **Hold or pause** para conferir também ao pausar.
+          - Use tradução manual ou envie as falas em lotes ao ChatGPT ou Gemini com **Automatic → Translate**. O progresso fica salvo localmente.
+          - Clique em um bloco no editor do Anki para estudar aquele trecho. O furigana funciona offline.
+
+          **Instalação**
+
+          Extraia **ASBPlayer-Japones-em-Blocos-Brave.zip** e carregue a pasta que contém manifest.json em `brave://extensions` ou `chrome://extensions` com o modo do desenvolvedor ativo. Para atualizar, substitua os arquivos na mesma pasta e recarregue a extensão e as abas.
+
+          **Teste opcional sem IA**
+
+          Extraia **Teste-Japones-em-Blocos.zip**. Nos primeiros 48 segundos de um vídeo, carregue Estudo.srt e use **Import JSON** para abrir Estudo.pt-BR.blocks.json. As seis falas são exemplos independentes do áudio.
+
+          [Guia em português](https://github.com/oyayasu/asbplayer-clip-editor/blob/08f31a3f867eb7aebaf204fdbf4f9c811e791e12/docs/japanese-study/legendas.md) · [Testes](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/50215966747)
+
+          Testado no Brave e Chromium com respostas simuladas e no Stremio Web com vídeo controlado. A coleta em contas autenticadas, especialmente no Gemini em segundo plano, ainda requer confirmação.
+
+          Extensão derivada do asbplayer (AGPL-3.0-or-later). Esta versão contempla apenas Chromium.
+          EOF
+          demo=Teste-Japones-em-Blocos.zip
+          echo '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' | base64 -d > "$demo"
+          demo_digest=d59d5dfab148ce5e4dc6c77aba89f72df2ebc524f387bd5e37b7d5fc81a3be44
+          printf '%s  %s\n' "$demo_digest" "$demo" | sha256sum -c -
+          unzip -tq "$demo"
+          if ! gh release view "$tag" --json tagName >/dev/null 2>&1; then
+            gh release create "$tag" "$zip" "$demo" --target "$sha" --title "v1.3.0 — Japonês em blocos para Brave e Chrome" --notes-file release-notes.md --latest
+          fi
+          test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.assets[] | select(.name=="ASBPlayer-Japones-em-Blocos-Brave.zip") | .digest')" = "sha256:$digest"
+          test "$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.assets[] | select(.name=="Teste-Japones-em-Blocos.zip") | .digest')" = "sha256:$demo_digest"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.sha')" = "$sha"
+          gh release view "$tag" --json url,assets,isPrerelease
