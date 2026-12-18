@@ -11,8 +11,10 @@ def structural_flow(ctx,base,video,command,msg,previews):
         return request('state')['state']
     def display(layout,reveal):
         request('display',display=dict(layout=layout,reveal=reveal,key='F8'))
+    # Cached elements keep their CSS classes after returning to the offscreen DOM.
+    # Assert against the actual video container only.
     def overlay():
-        return video.locator('div.asbplayer-subtitles:not([aria-hidden=true]) .asb-structural-pt')
+        return video.locator('.asbplayer-subtitles-container-bottom > div.asbplayer-subtitles:not([aria-hidden=true]) .asb-structural-pt')
     def open_panel():
         popup=ctx.new_page()
         ctx.new_cdp_session(popup).send('Emulation.setFocusEmulationEnabled',{'enabled':True})
@@ -48,11 +50,11 @@ def structural_flow(ctx,base,video,command,msg,previews):
     if previews: popup.locator('#root').screenshot(path=previews/'structural-popup.png')
     popup.close()
     video.bring_to_front()
-    expect(video.locator('div.asbplayer-subtitles ruby rt').first).to_be_visible(timeout=15000)
+    expect(video.locator('.asbplayer-subtitles-container-bottom > div.asbplayer-subtitles ruby rt').first).to_be_visible(timeout=15000)
     expect(overlay()).to_have_count(0)
     video.keyboard.down('F8')
     expect(overlay()).to_have_text([p for _,p in blocks])
-    expect(video.locator('div.asbplayer-subtitles .asb-structural-blocks ruby rt').first).to_be_visible()
+    expect(video.locator('.asbplayer-subtitles-container-bottom > div.asbplayer-subtitles .asb-structural-blocks ruby rt').first).to_be_visible()
     if previews: video.screenshot(path=previews/'structural-blocks.png')
     video.keyboard.up('F8')
     expect(overlay()).to_have_count(0)

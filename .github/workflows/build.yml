@@ -150,6 +150,10 @@ jobs:
         working-directory: asbplayer/common
         run: pnpm test --runInBand components/japanese/Structural.test.ts components/japanese/Relay.test.ts components/japanese/Study.test.ts components/japanese/Panel.test.tsx anki/anki.test.ts settings/settings-provider.test.ts
 
+      - name: Check structural subtitle sessions
+        working-directory: asbplayer/extension
+        run: pnpm test --runInBand --runTestsByPath src/services/japanese/StructuralSession.test.ts
+
       - name: Conferir TypeScript
         working-directory: asbplayer
         run: pnpm --filter @project/extension run compile
