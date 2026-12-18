@@ -135,3 +135,9 @@ The six common Jest suites passed 161/161 locally; WXT, extension tsc and packag
 ## Standalone continuation — live overlay checks
 
 Continue on build-automatic only, in Portuguese. Read AGENTS.md, the December 17 specification and validation record. Implementation 2a88c4526c3e6ca7b941a1b0d7884948e342503d, run 50214998857, loaded a real SRT through the installed Chromium popup, imported structural JSON and displayed held F8 blocks with ruby. The test counted three Portuguese elements after release. OffscreenDomCache.return moves previously displayed nodes without changing their classes or aria-hidden state. Scope queries to the live subtitle container; still require zero Portuguese nodes there on release. No runtime change at this checkpoint. Also run the two StructuralSession tests in the extension package. Continue with installed CI checks, verify ZIP and documentation. No releases.
+
+## Standalone continuation — late subtitle discovery
+
+Continue on build-automatic only in Brazilian Portuguese from 1c781d8ed3004fb1ad88096a00daebb583bc14d3. Read AGENTS.md, NEXT_UPDATE_SPEC.md and the Japanese handoffs. Run 50215492078 passed both new suites, tsc and WXT but stalled at the existing Show back click after a separate preview page closed, before the new overlay scenario. Restore the editor page to foreground after closing each preview, as in the initial editor probe. Preserve all assertions and hidden-provider checks.
+
+jp/structural.patch protects manually loaded Japanese files from automatic late site track discovery and restores the popup for that video tab. Manual clipboard fallback now imports on paste. jp/next_browser.py also exercises Japanese captions before the deployed Stremio scene test, if the public player starts. Resume with the latest push checks for jp/structural_browser.py and the package, record actual installed results and SHA-256, then deliver the verified build. No release.

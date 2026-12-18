@@ -196,6 +196,9 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture",english=False):
         page.close()
         return
     page.locator('video').first.evaluate('(v)=>{v.muted=true;return v.play()}')
+    if site=='deployed':
+        from structural_browser import stremio_subtitles
+        stremio_subtitles(page,evaluate,source,Path(os.environ['JP_PREVIEWS']) if os.getenv('JP_PREVIEWS') else None)
     packet={**message,'src':source,'message':{**message['message'],'subtitleFileName':'scene-'+site+'.srt'}}
     start=900 if site=='deployed' else 500
     end=start+1100

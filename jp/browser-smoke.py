@@ -209,6 +209,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
             folder.mkdir(parents=True,exist_ok=True)
             review.screenshot(path=folder/(name+'.png'),full_page=True)
         review.close()
+        page.bring_to_front()
+        page.wait_for_function("!document.hidden",polling=150,timeout=5000)
 
     expect(card.locator('audio, img, video')).to_have_count(0)
     hint=card.locator('summary').filter(has_text='Pista')

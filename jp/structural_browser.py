@@ -128,3 +128,34 @@ def structural_flow(ctx,base,video,command,msg,previews):
     if previews:video.screenshot(path=previews/'structural-focus.png')
     video.close()
     print('PASS structural focus transfer keeps natural translation separate.',flush=True)
+
+def stremio_subtitles(page,evaluate,source,previews):
+    """Exercise the installed binding on Stremio's player before opening its clip editor."""
+    evaluate("""async ()=>{const api=globalThis.browser??chrome;
+        const prefs=(await api.storage.local.get('japaneseStudy')).japaneseStudy;
+        await api.storage.local.set({japaneseStudy:{...prefs,study:'Japanese'}})}""",None)
+    def request(op,**kwargs):
+        result=evaluate("""async ({src,message})=>{
+            const api=globalThis.browser??chrome;
+            const [tab]=await api.tabs.query({active:true,url:'https://web.stremio.com/*'});
+            if(tab)try{return await api.tabs.sendMessage(tab.id,{sender:'asbplayer-extension-to-video',src,message})}catch{}
+            return null;
+        }""",{'src':source,'message':dict(command='structural-subtitles',op=op,**kwargs)})
+        return result
+    for _ in range(35):
+        if request('state'):break
+        page.wait_for_timeout(200)
+    loaded=request('load',name='example.srt',text='1\n00:00:00,000 --> 00:01:00,000\nもう帰ろう。\n')
+    assert loaded and loaded.get('state',{}).get('total')==1,loaded
+    episode=loaded['state']['hash']
+    content=json.dumps({'schema':'asb-blocks-1','episode':episode,'lines':[{'id':1,'blocks':[['もう','Já'],['帰ろう。','vamos voltar.']]}]},ensure_ascii=False)
+    saved=request('paste',hash=episode,raw=content)
+    assert saved and saved.get('state',{}).get('count')==1,saved
+    request('display',display=dict(layout='blocks',reveal='always',key='F8'))
+    captions=page.locator('.asbplayer-subtitles-container-bottom > .asbplayer-subtitles:not([aria-hidden=true]) .asb-structural-pt')
+    expect(captions).to_have_text(['Já','vamos voltar.'],timeout=12000)
+    expect(captions.first).to_be_visible()
+    if previews:page.screenshot(path=previews/'structural-stremio.png')
+    request('display',display=dict(layout='blocks',reveal='hold',key='F8'))
+    expect(captions).to_have_count(0)
+    print('PASS deployed Stremio Web with controlled video and a local Japanese SRT, aligned structural overlay.',flush=True)
