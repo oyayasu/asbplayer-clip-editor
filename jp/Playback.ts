@@ -1,5 +1,6 @@
 import { defaults, han, preferences, renderReading, type Preferences, type Token } from '@project/common/components/japanese/Readings';
 
+import {structuralHtml, type Blocks, type Display} from '@project/common/components/japanese/Structural';
 export class JapanesePlayback {
     private prefs:Preferences=defaults;
     private cache=new Map<string,Token[]>();
@@ -44,5 +45,10 @@ export class JapanesePlayback {
         };
         void run().catch(error=>console.warn('Japanese subtitle readings:',error.message));
     }
-    html(text:string) {const tokens=this.cache.get(text);return tokens && renderReading(tokens,this.prefs);}
+    get japanese(){return this.prefs.study==='Japanese';}
+    html(text:string,blocks?:Blocks,layout:Display['layout']='off') {
+        const tokens=this.cache.get(text);
+        if(blocks && this.japanese && layout!=='off')return structuralHtml(blocks,tokens||[],this.prefs,layout);
+        return tokens && renderReading(tokens,this.prefs);
+    }
 }

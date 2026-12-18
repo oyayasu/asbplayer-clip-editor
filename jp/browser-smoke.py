@@ -308,6 +308,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     side.close()
     print('PASS packaged side panel follows raw subtitle, full-word/off and custom color.',flush=True)
     print('PASS real video playback overlay and unmodified raw cue.')
+    from structural_browser import structural_flow
+    structural_flow(ctx,base,video_page,video_command,msg,previews)
     if 'firefox' not in root.name or os.getenv('JP_LIVE_STREMIO'):scene_flow(ctx,evaluate,profile,msg)
     if os.getenv('JP_LIVE_ANKI_PROFILE'):scene_flow(ctx,evaluate,profile,msg,english=True)
     if os.getenv('JP_LIVE_STREMIO'):

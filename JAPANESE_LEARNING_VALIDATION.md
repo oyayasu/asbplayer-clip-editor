@@ -145,3 +145,7 @@ A second direct test sent the revised Japanese prompt, the salmon subtitle, empt
 | Deployed provider checks | The installed Brave public probes timed out for both providers at navigation or editor wait. The separate direct Gemini test above verified a real generated answer and import. Authenticated end-to-end Brave operation on this ZIP remains unverified. |
 
 Runs 327/328 timed out on the new hidden Gemini scenario. Run 329 proved the test driver kept document.hidden false before Fill. Run 330 passed the native-hidden Chromium check after opting out of Playwright 1.58's global focus override; the regular tab standing in for a visible side panel then failed its assertion. Run 331 emulated visibility only for that sidebar stand-in. The provider assertions and timeouts were retained.
+
+## Structural subtitles — first integration
+
+Base 4e3d6089c05c9a828c8be36860fbafa12c1a3217. In patched common, Jest --runInBand --silent with components/japanese/{Structural,Relay,Study,Panel}, anki/anki and settings/settings-provider passed 161/161. Added episode, bounded batch, stale reply, selective retry, JSON backup, exact source, escaping, ruby and reveal tests. Extension tsc --noEmit, WXT build and jp/check-package.py passed on the initial implementation. The local Brave binary verified against the workflow's checksum but the browser failed before startup with process_singleton_posix socket EPERM. Installed tests use the workflow.

@@ -16,7 +16,7 @@ import type {MediaFragment} from '@project/common';
 import {escapeHtml} from './Readings';
 export type Service=(message:any)=>Promise<any>;
 type MediaProps={audioClip?:AudioClip;image?:MediaFragment;fileBacked?:boolean;source?:string};
-type Props=MediaProps & {captureKey?:string; sentenceHost?:HTMLElement|null; sentence:string;initialTerm:string;prefs:Preferences;save:(p:Preferences)=>void;service:Service;
+type Props=MediaProps & {cue?:{track:number;originalStart:number;originalEnd:number};captureKey?:string; sentenceHost?:HTMLElement|null; sentence:string;initialTerm:string;prefs:Preferences;save:(p:Preferences)=>void;service:Service;
     relay?:(v:{provider:string;prompt:string;requestId?:string},onProgress?:(diagnostics:string)=>void)=>Promise<RelayReply>;
     onFields:(fields:Record<string,string>|null)=>void};
 function saved(k:string,d:string){try{return localStorage.getItem(k)||d;}catch{return d;}}
@@ -45,6 +45,16 @@ export default function Panel(props:Props){
         }catch{/* Keep incomplete edits visible without overwriting the saved correction. */}
     }
     const [focus,setFocus]=useState([initialTerm]);
+    const [reference,setReference]=useState<{key:string;blocks:[string,string][]}>();
+    const cue=props.cue;
+    useEffect(()=>{
+        if(!cue)return;
+        let live=true;
+        void props.service({op:'structural-cue',sentence,track:cue.track,start:cue.originalStart,end:cue.originalEnd})
+            .then(result=>{if(live && result?.blocks)setReference({key:readingKey,blocks:result.blocks});})
+            .catch(()=>{});
+        return ()=>{live=false;};
+    },[cue,props.service,readingKey,sentence]);
     const [activeFocus,setActiveFocus]=useState(-1);
     const terms=useMemo(()=>focusTerms(focus.join('\n')),[focus]);
     const definitionLanguage=prefs.definition??(saved('asb-json-definition-language','pt-BR')==='en-US'?'en-US':'pt-BR');
@@ -62,6 +72,18 @@ export default function Panel(props:Props){
     },[sentence]);
     return <Box sx={theme=>({display:'grid',gap:1,my:1,'& .MuiButton-outlinedPrimary,& .MuiButton-textPrimary':{color:theme.palette.mode==='dark'?'#f48fb1':'#9c2857'},'& .MuiButton-containedPrimary':{backgroundColor:theme.palette.mode==='dark'?'#f48fb1':'#9c2857',color:theme.palette.mode==='dark'?'#222':'#fff'}})}>
         <Stack spacing={1}>
+            {reference?.key===readingKey && <Box>
+                <Typography variant="caption" color="text.secondary">Structural translation · PT-BR · Select a block to add focus</Typography>
+                <Stack direction="row" useFlexGap gap={0.65} flexWrap="wrap">
+                    {reference.blocks.map(([ja,pt],i)=><Button key={i} type="button" variant="outlined" size="small"
+                        sx={{textTransform:'none',display:'grid',maxWidth:'100%',overflowWrap:'anywhere'}}
+                        disabled={terms.includes(ja.trim())}
+                        onClick={()=>{invalidate();setFocus([...focus.filter(v=>v.trim()),ja.trim()]);}}>
+                        <Annotated text={ja} context={sentence} correction={manual} prefs={prefs} service={props.service}/>
+                        <Typography component="span" variant="caption" color="text.secondary">{pt}</Typography>
+                    </Button>)}
+                </Stack>
+            </Box>}
             {focus.map((v,i)=><Stack key={i} direction="row" alignItems="center">
                 <Box sx={{flex:1,minWidth:0}}>
                 {v && activeFocus!==i ? <Button type="button" aria-label={'Edit focus '+(i+1)} sx={{textTransform:'none',justifyContent:'start',minHeight:40,width:'100%'}} onClick={()=>setActiveFocus(i)}><Annotated context={sentence} correction={manual} text={v} prefs={prefs} service={props.service}/></Button> :
