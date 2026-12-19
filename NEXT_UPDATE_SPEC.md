@@ -1349,3 +1349,9 @@ The [installed Brave and Chromium checks](JAPANESE_LEARNING_VALIDATION.md#verifi
 ### December 19 — Approved release replacement
 
 Filipe subsequently requested replacing the latest GitHub release with the delivered window and download ZIP. This approval covers an in-place update of automatic-v1.3.0 only. Preserve the existing release address, installer download URL, example archive, and prior releases. Publish the exact tested artifact from run 50490326875, align the source archives with that build and update the Portuguese release notes. No new version or runtime change.
+
+## December 19 — Fidelity and reading order
+
+Filipe wants a close, audible correspondence between the Japanese and the Brazilian Portuguese gloss. Limit context to selecting a supported sense. Preserve grammar, Japanese order and omissions. Avoid inserting a subject, motive or outcome inferred from a scene. The example 無理だろ maps to “impossível, né?” even when a fluent interpretation would mention someone's chances. Use the same instructions and JP/PT-BR contrasts for Manual and Automatic. Keep the structural schema, response correlation, original text and natural Anki translation separate. Avoid silently dropping existing translations or automatically resending a saved episode.
+
+Read earlier cues above later cues while they overlap. For tied times preserve the existing cue order. Maintain the association of each JP span, gloss and reading. Check the live overlay and both positioned ASS outputs with coincident and staggered cues. Preserve the current SRT outputs, timing controls and reveal behavior. Limit work to the Chromium build and provide a tested ZIP. No release update requested.
