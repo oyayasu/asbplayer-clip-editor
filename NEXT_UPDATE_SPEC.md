@@ -1345,3 +1345,7 @@ Commit `76ddc396527b8b7ba1808ba28d45e7b47abe98b9` opens or focuses the window fr
 Each static export uses a snapshot of the current track and the applied offset by default. The user may opt out of the offset. The Japanese SRT uses all source cues. Files with Portuguese contain only validated translations and use a partial marker when incomplete. ASS positioning requires player support and font availability. Ruby export uses contextual offline readings. No new permissions, study format, AI prompt or note model.
 
 The [installed Brave and Chromium checks](JAPANESE_LEARNING_VALIDATION.md#verified-subtitle-window-and-download-package) passed on `c0613bc4a66b34c8413ceaec914b8bde3dd6a48b`. See the [Portuguese guide](docs/japanese-study/legendas.md) for updating an unpacked installation, using existing translations and choosing the download format.
+
+### December 19 — Approved release replacement
+
+Filipe subsequently requested replacing the latest GitHub release with the delivered window and download ZIP. This approval covers an in-place update of automatic-v1.3.0 only. Preserve the existing release address, installer download URL, example archive, and prior releases. Publish the exact tested artifact from run 50490326875, align the source archives with that build and update the Portuguese release notes. No new version or runtime change.
