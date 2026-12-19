@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   replace:
-    if: github.repository == 'oyayasu/asbplayer-clip-editor' && github.event.before == 'c9fa6b6294779ef9e489690b0fffdc60f2bdda1c'
+    if: github.repository == 'oyayasu/asbplayer-clip-editor' && github.event.before == '49a85d25daed36e2407fed42f2b1f817e34e582d'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -81,7 +81,9 @@ jobs:
 
           Extraia **Teste-Japones-em-Blocos.zip**. Nos primeiros 48 segundos de um vídeo, carregue Estudo.srt e use **Import JSON** para abrir Estudo.pt-BR.blocks.json. As seis falas são exemplos independentes do áudio.
 
-          [Guia em português](https://github.com/oyayasu/asbplayer-clip-editor/blob/c0613bc4a66b34c8413ceaec914b8bde3dd6a48b/docs/japanese-study/legendas.md) · [Testes](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/50490326875) · [Código da compilação](https://github.com/oyayasu/asbplayer-clip-editor/tree/c0613bc4a66b34c8413ceaec914b8bde3dd6a48b)
+          [Guia em português](https://github.com/oyayasu/asbplayer-clip-editor/blob/c0613bc4a66b34c8413ceaec914b8bde3dd6a48b/docs/japanese-study/legendas.md) · [Testes](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/50490326875) · [Código-fonte desta atualização (.zip)](https://github.com/oyayasu/asbplayer-clip-editor/archive/c0613bc4a66b34c8413ceaec914b8bde3dd6a48b.zip)
+
+          O instalador desta página foi atualizado em 19/12/2026. Os arquivos automáticos “Source code” do GitHub correspondem à tag original da v1.3.0. Para compilar o instalador atual, use o link de código-fonte desta atualização.
 
           Testado no Brave e Chromium com respostas simuladas e no Stremio Web com vídeo controlado. A coleta em contas autenticadas, especialmente no Gemini em segundo plano, ainda requer confirmação.
 
@@ -90,20 +92,18 @@ jobs:
           Extensão derivada do asbplayer (AGPL-3.0-or-later). Esta versão contempla apenas Chromium.
           EOF
 
-          # Keep the previous public file available until both copies have been checked.
-          gh release upload "$tag" "$staging"
+          # Run 50494020549 already uploaded and checked this asset. Verify it again.
+          new=906131602
           check_latest
-          new=$(jq -er --arg name "$staging" '.assets[] | select(.name==$name) | .id' current.json)
           check_asset "$old" "$public" "$old_digest"
           check_asset "$new" "$staging" "$digest"
           gh api -H "Accept: application/octet-stream" "$assets/$new" > uploaded.zip
           cmp "$staging" uploaded.zip
           echo "Verified uploaded asset $new against run $run"
 
-          # Keep the source archives in sync with the binary. Never force or delete a tag.
+          # The published Git tag stays on the original revision. Link the exact
+          # new source archive in the release notes alongside the updated binary.
           test "$(gh api "$repo/git/ref/tags/$tag" --jq '.object.sha')" = "$oldsha"
-          gh api -X PATCH "$repo/git/refs/tags/$tag" -f sha="$sha" -F force=false --silent
-          test "$(gh api "$repo/git/ref/tags/$tag" --jq '.object.sha')" = "$sha"
 
           # Swap names to keep the public download URL. Restore it if the rename fails.
           gh api -X PATCH "$assets/$old" -f name="previous-$old.zip" --silent
@@ -111,7 +111,7 @@ jobs:
             gh api -X PATCH "$assets/$old" -f name="$public" --silent
             exit 1
           fi
-          gh api -X PATCH "$repo/releases/$release" -F body=@release-notes.md -f target_commitish="$sha" --silent
+          gh api -X PATCH "$repo/releases/$release" -F body=@release-notes.md --silent
           check_latest
           check_asset "$new" "$public" "$digest"
           check_asset "$old" "previous-$old.zip" "$old_digest"

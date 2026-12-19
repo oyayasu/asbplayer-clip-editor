@@ -173,3 +173,5 @@ Window reuse, background progress, pause and resume, offset choice, partial and 
 ## Standalone continuation prompt — approved v1.3.0 replacement
 
 Continue in Brazilian Portuguese on oyayasu/asbplayer-clip-editor, build-automatic. Read AGENTS.md and the referenced documents. Filipe explicitly requested replacing the latest release with the verified window and downloads ZIP. Check the scoped publication run, release 488174192, automatic-v1.3.0 and the two assets. Preserve the public installer filename and example 901981763. The target is run 50490326875 at c0613bc4a66b34c8413ceaec914b8bde3dd6a48b. Record the resulting public links and SHA-256. No approval for other releases or browser branches.
+
+The publication run checked asset 906131602. The tag operation returned 403. Leave the public tag untouched, preserve the download URL, link the actual build source in the notes and confirm the updated asset digest before reporting delivery.
