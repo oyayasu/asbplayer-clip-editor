@@ -2,9 +2,13 @@
 
 A extensão exibe uma frase japonesa com furigana e uma tradução estrutural em português brasileiro. A tradução acompanha a ordem dos blocos japoneses. No cartão do Anki, o campo **Translation** continua reservado à tradução natural.
 
+Ao ouvir 無理だろ, por exemplo, procure a correspondência com “impossível, né?”. Em 無理かも, a ideia muda para “talvez seja impossível”. A orientação para novas traduções é manter o que ficou implícito em japonês, mesmo que o contexto permita adivinhar de quem se fala. Os modos **Manual** e **Automatic** usam a mesma orientação.
+
 ## Se o episódio já está traduzido
 
 Na aba do vídeo, abra **Japanese subtitles** no menu da extensão. Se necessário, carregue a mesma legenda japonesa em **Load subtitles**. Confira quantas falas estão salvas e escolha **Download format → Download subtitles**. Para um episódio já salvo, não é preciso abrir o chat nem traduzir de novo.
+
+A atualização preserva o texto das traduções anteriores. Para corrigir a ordem visual de um ASS antigo, basta baixar um novo ASS da mesma faixa. Se quiser conferir a nova orientação de tradução, escolha falas ainda não traduzidas. Alterar o horário ou o nome do arquivo não apaga as traduções salvas.
 
 ## Primeiro episódio
 
@@ -31,6 +35,8 @@ Em **Download format**, escolha o conteúdo do arquivo. Essa escolha é independ
 Se houver um ajuste de sincronização aplicado, **Apply player offset** vem marcado. Desmarque para salvar com os horários originais. Ao adiantar falas, o início é limitado a zero e falas que já terminaram no instante zero ficam de fora. Se carregar o arquivo ajustado em outro player, comece com o atraso do player em zero.
 
 É possível baixar durante a geração. Quando ainda faltam traduções, a janela avisa e o nome do arquivo inclui `.partial.`. Nesse caso, as opções que incluem português salvam somente as falas já traduzidas nos horários correspondentes. Ao completar a tradução, baixe novamente para ter a versão inteira.
+
+Durante uma sobreposição na mesma faixa, leia de cima para baixo. A fala que começa primeiro fica acima da seguinte. Se as duas começarem juntas, vale a ordem da faixa carregada. Isso se aplica à exibição na extensão e aos dois formatos ASS. Em SRT, o player escolhe como empilhar falas simultâneas.
 
 O formato ASS precisa de um player que respeite estilos e posicionamento. As fontes disponíveis também influenciam o resultado. Se o player empilhar as palavras, use **SRT · Two lines**. Os arquivos baixados são estáticos. Para usar F8, revelar ao pausar ou selecionar blocos no Anki, continue com a legenda japonesa de origem e a tradução salva na extensão.
 
