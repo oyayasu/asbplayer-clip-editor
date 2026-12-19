@@ -49,7 +49,11 @@ def structural_flow(ctx,base,video,command,msg,previews):
         assert item.suggested_filename==filename,item.suggested_filename
         path=Path(item.path())
         content=path.read_text(encoding='utf-8-sig')
-        if fmt=='ruby' and previews:
+        if filename.startswith('order.') and previews:
+            for second in (0.4, 1.6):
+                subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','color=c=0x343439:s=1280x720:d=2',
+                    '-vf',f'ass={path}', '-ss',str(second),'-frames:v','1',str(previews/f'order-ass-{fmt}-{second}.png')],check=True)
+        elif fmt=='ruby' and previews:
             subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','color=c=0x343439:s=1280x720:d=1',
                 '-vf',f'ass={path}', '-frames:v','1',str(previews/'structural-export.png')],check=True)
         return content
@@ -139,6 +143,53 @@ def structural_flow(ctx,base,video,command,msg,previews):
     request('import',hash=original['hash'],raw=saved)
     print('PASS installed popup SRT, ASS restore, JSON, paired ruby, held reveal, pause and offset.',flush=True)
 
+    # Same start, then a staggered overlap after the first cue expires.
+    cues = [('雨', 'あめ', 'chuva'), ('雪', 'ゆき', 'neve'), ('山', 'やま', 'montanha')]
+    overlapping = ('1\n00:00:00,000 --> 00:00:01,000\n雨\n\n'
+                   '2\n00:00:00,000 --> 00:00:02,500\n雪\n\n'
+                   '3\n00:00:01,000 --> 00:00:03,500\n山\n')
+    episode = request('load', name='order.srt', text=overlapping)['state']['hash']
+    prompt = request('prompt', hash=episode)['output']
+    assert '無理だろ → “impossível, né?”' in prompt
+    payload = json.loads(prompt.splitlines()[-1])
+    assert payload['lines'] == [[i, ja] for i, (ja, _, _) in enumerate(cues, 1)]
+    payload['lines'] = [dict(id=i, blocks=[[ja, pt]]) for i, (ja, _, pt) in enumerate(cues, 1)]
+    request('paste', hash=episode, raw=json.dumps(payload, ensure_ascii=False))
+    live = video.locator('.asbplayer-subtitles-container-bottom > div.asbplayer-subtitles:not([aria-hidden=true])')
+    for layout in ('blocks', 'line'):
+        display(layout, 'always')
+        for second, expected in [(0.4, cues[:2]), (1.6, cues[1:])]:
+            video.locator('video').evaluate('(v,t) => {v.pause(); v.currentTime=t}', second)
+            expect(overlay()).to_have_text([pt for _, _, pt in expected], timeout=12000)
+            expect(live.locator('ruby rt')).to_have_text([kana for _, kana, _ in expected], timeout=12000)
+            positions = overlay().evaluate_all("""els=>els.map(pt=>{
+                const ruby=pt.closest('.asbplayer-subtitles').querySelector('ruby');
+                const base=document.createRange();
+                base.selectNodeContents(ruby.firstChild);
+                return [base.toString(), ruby.querySelector('rt').getBoundingClientRect().top,
+                        base.getBoundingClientRect().top, pt.getBoundingClientRect().top];
+            })""")
+            assert [p[0] for p in positions] == [ja for ja, _, _ in expected], positions
+            ys = [v for p in positions for v in p[1:]]
+            assert all(a < b for a, b in zip(ys, ys[1:])), positions
+            if previews: video.screenshot(path=previews/f'order-{layout}-{second}.png')
+    popup = open_panel()
+    expect(popup.get_by_text('3 / 3 cues saved')).to_be_visible()
+    for fmt, suffix in [('blocks', 'blocks.ass'), ('ruby', 'blocks.furigana.ass')]:
+        content = download(popup, fmt, 'order.' + suffix)
+        events = [l for l in content.splitlines() if l.startswith('Dialogue:')]
+        points = {}
+        for event in events:
+            x, y = event.split(r'\pos(')[1].split(')')[0].split(',')
+            assert int(x) == 640, event
+            points[event.split('}')[1]] = int(y)
+        expected = [word for ja, kana, pt in cues for word in ([kana, ja, pt] if fmt == 'ruby' else [ja, pt])]
+        assert len(events) == len(expected) and sorted(points, key=points.get) == expected, points
+        assert len(set(points.values())) == len(expected), points
+    popup.close()
+    video.bring_to_front()
+    print('PASS tied and staggered reading order, live blocks and lines, both ASS downloads with paired glosses.', flush=True)
+
     ai=ctx.new_page()
     ai.route('https://chatgpt.com/**',lambda r:r.fulfill(content_type='text/html',body='<form><textarea name="prompt"></textarea><button type="submit">Send</button></form>'))
     ai.goto('https://chatgpt.com/')
@@ -149,6 +200,7 @@ def structural_flow(ctx,base,video,command,msg,previews):
             const input=document.querySelector('textarea'),prompt=input.value;
             const data=JSON.parse(prompt.split('Entrada com lines em [id, fala]:').pop());
             const receipt=JSON.parse(prompt.split('"_asbReceipt": ')[1].split(' as the LAST')[0]);
+            if (!window.batches.length) window.firstPrompt = prompt;
             window.batches.push(data.lines.map(([id])=>id));
             const user=document.createElement('div');user.dataset.messageAuthorRole='user';user.textContent=prompt;document.body.append(user);
             input.value='';
@@ -163,6 +215,7 @@ def structural_flow(ctx,base,video,command,msg,previews):
     video.bring_to_front()
     many='\n'.join(f'{i+1}\n00:00:{2*i:02},000 --> 00:00:{2*i+2:02},000\n行こう！\n' for i in range(25))
     current=request('load',name='batch.srt',text=many)['state']
+    manual=request('prompt',hash=current['hash'])['output']
     assert current['total']==25,current
     popup=open_panel()
     popup.get_by_role('button',name='Automatic',exact=True).evaluate('b=>b.click()')
@@ -175,6 +228,7 @@ def structural_flow(ctx,base,video,command,msg,previews):
     other=ctx.new_page()
     other.bring_to_front()
     assert not popup.is_closed()
+    assert ai.evaluate('window.firstPrompt').endswith(manual)
     ai.evaluate('window.completeFirst()')
     expect(popup.get_by_text('24 / 25 cues saved')).to_be_visible(timeout=25000)
     expect(popup.get_by_role('button',name='Resume',exact=True)).to_be_visible()

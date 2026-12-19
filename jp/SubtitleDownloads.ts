@@ -170,19 +170,23 @@ function layout(cue: DownloadCue, tokens: Token[], measure: Measure) {
     return rows;
 }
 
-type Band = { rows: Row[]; start: number; end: number; bottom: number; top: number };
+type Band = { rows: Row[]; start: number; end: number; firstRow: number };
 export function ass(rows: DownloadCue[], readings: Map<string, Token[]>, measure: Measure, withRuby: boolean) {
     const events: string[] = [];
     const pitch = withRuby ? 111 : 91;
+    const safeHeight = 630;
+    const after = (b: Band) => b.firstRow + b.rows.length;
     let active: Band[] = [],
         group: Band[] = [];
-    function flush() {
+    function flush(until = Infinity) {
         if (!group.length) return;
-        // Position overlapping cues on independent rows. Only scale the
-        // current overlap group when it needs more than the safe height.
-        const scale = Math.min(1, 630 / (pitch * group.reduce((n, b) => Math.max(n, b.top), 1)));
+        // Count rows from the top in reading order, then anchor the whole
+        // group at the bottom so that existing cues stay still on overlap.
+        const height = group.reduce((n, b) => (b.start < until ? Math.max(n, after(b)) : n), 1);
+        const scale = Math.min(1, safeHeight / (pitch * height));
         for (const band of group) {
-            const times = clock(band.start, true) + ',' + clock(band.end, true);
+            if (band.start >= until) continue;
+            const times = clock(band.start, true) + ',' + clock(Math.min(band.end, until), true);
             function emit(style: string, text: string, x: number, y: number, ratio: number) {
                 const size = Math.round(ratio * scale * 1000) / 10;
                 const tags =
@@ -197,7 +201,7 @@ export function ass(rows: DownloadCue[], readings: Map<string, Token[]>, measure
                 events.push('Dialogue: 0,' + times + ',' + style + ',,0,0,0,,{' + tags + '}' + safe(text));
             }
             band.rows.forEach(({ cells, width }, index) => {
-                const y = (band.top - 1 - index) * pitch;
+                const y = (height - 1 - band.firstRow - index) * pitch;
                 let left = 640 - width / 2;
                 for (const cell of cells) {
                     const x = left + cell.width / 2;
@@ -217,21 +221,32 @@ export function ass(rows: DownloadCue[], readings: Map<string, Token[]>, measure
         }
         group = [];
     }
-    for (const cue of rows) {
+    // Stable sort before rounding to ASS centiseconds. Never mutate the snapshot.
+    for (const cue of [...rows].sort((a, b) => a.start - b.start)) {
         const start = Math.round(cue.start / 10),
             end = Math.max(start + 1, Math.round(cue.end / 10));
         const lines = layout(cue, withRuby ? (readings.get(cue.text) ?? []) : [], measure);
         active = active.filter((b) => b.end > start);
         if (!active.length) flush();
-        let bottom = 0;
-        for (const b of active) {
-            if (bottom + lines.length <= b.bottom) break;
-            bottom = b.top;
+        let firstRow = active.length ? after(active[active.length - 1]) : 0;
+        // A chain of staggered overlaps can otherwise shrink indefinitely.
+        // Reclaim expired rows only when needed, at an exact event boundary.
+        if (
+            (firstRow + lines.length) * pitch > safeHeight &&
+            active.reduce((n, b) => n + b.rows.length, 0) < firstRow
+        ) {
+            flush(start);
+            firstRow = 0;
+            active = active.map((b) => {
+                const next = { ...b, start, firstRow };
+                firstRow += b.rows.length;
+                return next;
+            });
+            group = [...active];
         }
-        const band = { rows: lines, start, end, bottom, top: bottom + lines.length };
+        const band = { rows: lines, start, end, firstRow };
         group.push(band);
         active.push(band);
-        active.sort((a, b) => a.bottom - b.bottom);
     }
     flush();
     return [...assHeader, ...events, ''].join('\r\n');

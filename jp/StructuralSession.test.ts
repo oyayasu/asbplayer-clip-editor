@@ -189,3 +189,25 @@ it('failed count and manual retry reflect only unresolved IDs', async () => {
     expect(await state()).toMatchObject({ count: 2, failed: 0, busy: false });
     expect(JSON.parse(sendMessage.mock.calls.at(-1)![0].prompt.split('\n').at(-1)).lines).toEqual([[1, '歌']]);
 });
+
+it('keeps old glosses and sends identical Manual and Automatic instructions only for missing cues', async () => {
+    const cues = [cue('無理だろ'), cue('まだ決まってない。', 1)];
+    session.load(cues);
+    const { hash } = await state();
+    const saved = [['無理だろ', 'sem chance, né?']];
+    const n = sendMessage.mock.calls.length;
+    await set({ ['asb-blocks-1:pt-BR:' + hash + ':1']: saved });
+    session.load(cues);
+    expect((await state()).count).toBe(1);
+    const prompt = (await run('prompt'))!;
+    expect(prompt).toContain('impossível, né?');
+    expect(JSON.parse(prompt.split('\n').at(-1)!).lines).toEqual([[2, cues[1].text]]);
+    expect(sendMessage.mock.calls.length).toBe(n);
+    await run('generate', { provider: 'chatgpt' });
+    await waitUntil(async () => !(await state()).busy);
+    expect(sendMessage.mock.calls[n][0].prompt).toBe(prompt);
+    session.load(cues);
+    expect((await state()).count).toBe(2);
+    expect((await session.download(hash!, 0, false))[0].blocks).toEqual(saved);
+    expect(sendMessage.mock.calls.length).toBe(n + 1);
+});

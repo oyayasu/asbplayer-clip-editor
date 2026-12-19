@@ -208,3 +208,7 @@ The [unpacked Chromium extension ZIP](https://github.com/oyayasu/asbplayer-clip-
 ## December 19 — Reading order reproduction
 
 Reproduced the reported order using two consecutive cues with a shared synthetic time interval and the prior ASS exporter. The earlier Japanese row used Y=619 and the later Y=508 on a 720p canvas with readings enabled. FFmpeg/libass rendered the second above the first. An existing test asserted this reversed relationship. The original video and exact timings are unnecessary to reproduce this exporter defect. This diagnosis does not imply that all players stack unpositioned SRT cues the same way.
+
+### December 19 — Structural candidate
+
+Against 023cdd1bcda4e3dae64ba63734ea8967dbd11454 the local FFmpeg/libass frame showed 雪 above 雨. With the new jp/SubtitleDownloads.ts the rendered frame reads 雨 then 雪, each between its reading and PT-BR gloss. Compared all three SRT variants byte for byte on the same four-cue fixture with a negative offset. They matched. A temporary Node 24 harness importing the TypeScript modules exercised 900 staggered cues per ASS format. Start and end coverage, contiguous segments, pair order and top-to-bottom chronology passed. The shared prompt example passed both parse paths, a stale receipt failed and a saved cue stayed out of the next batch. Python compilation and git diff --check passed. Installed and full suite checks are pending.
