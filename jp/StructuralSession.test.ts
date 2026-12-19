@@ -93,3 +93,99 @@ it('rejects results and further dispatch after an episode change', async () => {
     session.load([cue('次')]);
     expect((await state()).count).toBe(0);
 });
+
+async function waitUntil(check: () => Promise<boolean>) {
+    for (let i = 0; i < 100; i++) {
+        if (await check()) return;
+        await new Promise((r) => setTimeout(r, 2));
+    }
+    throw Error('Session did not reach the requested state.');
+}
+function delayOne() {
+    let finish!: () => void;
+    sendMessage.mockImplementationOnce(
+        ({ requestId, prompt }: any) =>
+            new Promise((resolve) => {
+                const data = JSON.parse(prompt.split('\n').at(-1));
+                finish = () =>
+                    resolve({
+                        ok: true,
+                        response: JSON.stringify({
+                            ...data,
+                            lines: data.lines.map(([id, text]: [number, string]) => ({
+                                id,
+                                blocks: [[text, 'pronto']],
+                            })),
+                            _asbReceipt: requestId,
+                        }),
+                    });
+            })
+    );
+    return () => finish();
+}
+it('pauses after saving the in-flight reply, permits a partial snapshot and resumes only missing cues', async () => {
+    const release = delayOne();
+    const n = sendMessage.mock.calls.length;
+    session.load(Array.from({ length: 25 }, (_, i) => cue('今' + i, i)));
+    const { hash } = await state();
+    await expect(session.download(hash!, 0, false)).rejects.toThrow(/translated/);
+    expect(await session.download(hash!, 0, true)).toHaveLength(25);
+    await run('generate', { provider: 'chatgpt' });
+    await run('pause');
+    expect((await state()).queue).toMatchObject({ phase: 'pausing', batch: 1, batches: 2 });
+    release();
+    await waitUntil(async () => (await state()).queue?.phase === 'paused');
+    const paused = await state();
+    expect(paused.count).toBe(24);
+    const snapshot = await session.download(hash!, 0, false);
+    expect(snapshot).toHaveLength(24);
+    expect(snapshot[23]).toMatchObject({ text: '今23', start: 23000, end: 24000, blocks: [['今23', 'pronto']] });
+    expect(JSON.parse((await run('export'))!).lines).toHaveLength(24);
+    expect((await state()).queue?.elapsedMs).toEqual(paused.queue?.elapsedMs);
+    expect(sendMessage.mock.calls.length).toBe(n + 1);
+    await run('resume');
+    await waitUntil(async () => !(await state()).busy);
+    expect(sendMessage.mock.calls.length).toBe(n + 2);
+    expect((await state()).queue).toMatchObject({ phase: 'ended', batch: 2, batches: 2 });
+    expect(await session.download(hash!, 0, false)).toHaveLength(25);
+    await expect(session.download('stale', 0, false)).rejects.toThrow(/changed/);
+    await expect(session.download(hash!, 1, false)).rejects.toThrow(/changed/);
+});
+it('stop releases a paused queue without sending any new requests', async () => {
+    const release = delayOne();
+    const n = sendMessage.mock.calls.length;
+    session.load(Array.from({ length: 28 }, (_, i) => cue('明日' + i, i)));
+    await run('generate', { provider: 'chatgpt' });
+    await run('pause');
+    release();
+    await waitUntil(async () => (await state()).queue?.phase === 'paused');
+    await run('stop');
+    await run('resume');
+    expect(await state()).toMatchObject({ count: 24, busy: false });
+    expect(sendMessage.mock.calls.length).toBe(n + 1);
+});
+it('failed count and manual retry reflect only unresolved IDs', async () => {
+    const fail = async ({ requestId, prompt }: any) => {
+        const data = JSON.parse(prompt.split('\n').at(-1));
+        return {
+            ok: true,
+            response: JSON.stringify({
+                ...data,
+                lines: data.lines.map(([id, text]: [number, string]) => ({
+                    id,
+                    blocks: [[id === 1 ? '誤' : text, 'sim']],
+                })),
+                _asbReceipt: requestId,
+            }),
+        };
+    };
+    sendMessage.mockImplementationOnce(fail).mockImplementationOnce(fail);
+    session.load([cue('歌'), cue('歌詞', 1)]);
+    await run('generate', { provider: 'gemini' });
+    await waitUntil(async () => !(await state()).busy);
+    expect(await state()).toMatchObject({ count: 1, failed: 1, busy: false });
+    await run('generate', { provider: 'gemini' });
+    await waitUntil(async () => !(await state()).busy);
+    expect(await state()).toMatchObject({ count: 2, failed: 0, busy: false });
+    expect(JSON.parse(sendMessage.mock.calls.at(-1)![0].prompt.split('\n').at(-1)).lines).toEqual([[1, '歌']]);
+});

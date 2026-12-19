@@ -36,10 +36,10 @@ export const cacheKey = (hash: string, id: number) => schema + ':pt-BR:' + hash 
 export const MAX_FILE = 8 * 1024 * 1024;
 
 // A line id is one-based within the chosen track. Time, filename and video URL never leave the player.
-export function nextBatch(episode: Episode, done: Map<number, Blocks>, skip = new Set<number>()) {
+export function nextBatch(episode: Episode, done: Map<number, Blocks>, skip = new Set<number>(), start = 0) {
     const ids: number[] = [];
     let chars = 0;
-    for (let i = 0; i < episode.cues.length; i++) {
+    for (let i = start; i < episode.cues.length; i++) {
         const id = i + 1;
         if (done.has(id) || skip.has(id)) continue;
         const n = episode.cues[i].text.length;
@@ -49,6 +49,19 @@ export function nextBatch(episode: Episode, done: Map<number, Blocks>, skip = ne
         chars += n;
     }
     return ids;
+}
+
+// Use the same character and cue limits for the progress denominator as for dispatch.
+export function pendingBatchCount(episode: Episode, done: Map<number, Blocks>) {
+    let start = 0,
+        count = 0;
+    while (start < episode.cues.length) {
+        const ids = nextBatch(episode, done, undefined, start);
+        if (!ids.length) break;
+        start = ids[ids.length - 1];
+        count++;
+    }
+    return count;
 }
 
 export function batchPrompt(episode: Episode, ids: number[]) {
@@ -127,7 +140,7 @@ export function archive(episode: Episode, done: Map<number, Blocks>) {
 
 // Respect contextual dictionary boundaries. Never split a ruby reading by guessing
 // which kana belong to each half of a word.
-function readingSlices(blocks: Blocks, tokens: Token[], prefs: Preferences) {
+export function readingSlices(blocks: Blocks, tokens: Token[]): Token[][] {
     let start = 0;
     const spans = tokens.map((token) => {
         const left = start;
@@ -143,12 +156,12 @@ function readingSlices(blocks: Blocks, tokens: Token[], prefs: Preferences) {
             .map(({ left, right, token }) =>
                 left >= from && right <= pos ? token : { text: token.text.slice(Math.max(from - left, 0), pos - left) }
             );
-        return parts.map((p) => p.text).join('') === ja ? renderReading(parts, prefs) : escapeHtml(ja);
+        return parts.map((p) => p.text).join('') === ja ? parts : [{ text: ja }];
     });
 }
 
 export function structuralHtml(blocks: Blocks, tokens: Token[], prefs: Preferences, layout: Display['layout']) {
-    const ja = readingSlices(blocks, tokens, prefs);
+    const ja = readingSlices(blocks, tokens).map((parts) => renderReading(parts, prefs));
     const gloss = (s: string) =>
         '<span lang="pt-BR" class="asb-structural-pt" style="display:block;font-size:72% !important;line-height:1.24;color:#eee;white-space:normal;overflow-wrap:anywhere;user-select:none;pointer-events:none;letter-spacing:normal;text-transform:none;-webkit-text-stroke:0;text-shadow:0 1px 3px #000,0 0 5px #000,0 0 2px #000">' +
         escapeHtml(s) +
@@ -171,7 +184,17 @@ export function structuralHtml(blocks: Blocks, tokens: Token[], prefs: Preferenc
     );
 }
 
+export type DownloadCue = { start: number; end: number; text: string; blocks?: Blocks };
+export type QueueStats = {
+    batch: number;
+    batches: number;
+    elapsedMs: number;
+    remainingMs?: number;
+    phase: 'running' | 'pausing' | 'paused' | 'ended';
+};
 export type SessionState = {
+    queue?: QueueStats;
+    failed: number;
     hash?: string;
     tracks: [number, string][];
     track?: number;
@@ -194,7 +217,8 @@ export async function translateEpisode(
     done: Map<number, Blocks>,
     current: () => boolean,
     ask: (ids: number[], retry: boolean) => Promise<{ raw: string; receipt: string }>,
-    save: (lines: Line[]) => Promise<void>
+    save: (lines: Line[]) => Promise<void>,
+    onFailed?: (ids: number[]) => void
 ) {
     const failed = new Set<number>();
     let firstError = '';
@@ -212,6 +236,7 @@ export async function translateEpisode(
             if (retry) {
                 if (!firstError) firstError = errors[0];
                 ids.forEach((id) => failed.add(id));
+                onFailed?.(ids);
             }
         }
     }

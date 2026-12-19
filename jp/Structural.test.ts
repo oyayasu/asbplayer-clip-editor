@@ -171,3 +171,106 @@ test('aligned glosses stay with their source, preserve contextual ruby and escap
     expect(div.querySelector('rt')).toBeNull();
     expect(div.querySelector('[lang=pt-BR]')?.textContent).toBe('O que <img src=x>');
 });
+
+import { ass, downloadName, srt, timedRows } from './SubtitleDownloads';
+import { pendingBatchCount, type DownloadCue } from './Structural';
+
+const scenes: DownloadCue[] = [
+    { start: 123, end: 555, text: 'あら　シャケ？\n', blocks: example(1).blocks },
+    {
+        start: 3599999,
+        end: 3602456,
+        text: '行こう。\r\n次。',
+        blocks: [
+            ['行こう。\r\n', 'Vamos.'],
+            ['次。', 'Próximo.'],
+        ],
+    },
+];
+test('SRT variants preserve Japanese, keep a single gloss line and handle clock carries', () => {
+    const adjusted = timedRows(scenes, 1);
+    expect(srt(adjusted, 'dual')).toBe(
+        '1\r\n00:00:00,124 --> 00:00:00,556\r\nあら　シャケ？\r\nUé, salmão?\r\n\r\n2\r\n01:00:00,000 --> 01:00:02,457\r\n行こう。 次。\r\nVamos. Próximo.\r\n\r\n'
+    );
+    const ja = srt(adjusted, 'ja');
+    expect(ja).toContain('行こう。\r\n次。');
+    expect(ja).not.toContain('Vamos');
+    expect(srt(adjusted, 'pt')).not.toContain('次');
+    expect(srt(adjusted, 'pt')).toContain('Ué, salmão?');
+    expect(scenes[0].start).toBe(123);
+    expect(() => srt([{ text: '日', start: 1, end: 2 }], 'pt')).toThrow(/translation/);
+});
+test('negative offsets clip once at zero, skip only elapsed cues and keep numbering continuous', () => {
+    expect(timedRows(scenes, -200)[0]).toMatchObject({ start: 0, end: 355 });
+    expect(srt(timedRows(scenes, -555), 'dual')).toMatch(/^1\r\n00:59:59,444/);
+    expect(() => timedRows(scenes, -5000000)).toThrow(/offset/);
+    expect(() => timedRows(scenes, NaN)).toThrow(/offset/);
+    expect(() => timedRows([{ ...scenes[0], end: 0 }], 0)).toThrow(/timing/);
+});
+test('file names disambiguate partial results and the five variants without path components', () => {
+    expect(downloadName('第1話.SRT', 'dual', true)).toBe('第1話.partial.ja.pt-BR.srt');
+    expect(downloadName('x/../../a?b.ass', 'ruby', false)).toBe('a_b.blocks.furigana.ass');
+    expect(downloadName('C:\\vid\\CON.vtt', 'blocks', false)).toBe('_CON.blocks.ass');
+    expect(downloadName('ep.01', 'ja', false)).toBe('ep.01.ja.srt');
+    expect(downloadName('..', 'pt', true)).toBe('Japanese.partial.pt-BR.srt');
+});
+const measure = (s: string) => 16 * s.length;
+test('ASS uses contextual kana only in ruby mode, same horizontal centre for each pair, distinct lanes for overlaps', () => {
+    const rows: DownloadCue[] = [
+        { start: 59999, end: 60001, text: '映画を', blocks: [['映画を', 'filme']] },
+        { start: 60000, end: 63000, text: '聞く', blocks: [['聞く', 'ouvir']] },
+    ];
+    const dict = new Map([
+        ['映画を', [{ text: '映画', reading: 'えいが' }, { text: 'を' }]],
+        ['聞く', [{ text: '聞く', reading: 'きく' }]],
+    ]);
+    const styled = ass(rows, dict, measure, true);
+    expect(styled).toContain('0:01:00.00,0:01:00.01,Japanese');
+    expect(styled).toContain('}えいが');
+    expect(styled).toContain('}き\r\n');
+    expect(styled).not.toContain('}きく\r\n');
+    const simple = ass(rows, dict, measure, false);
+    expect(simple).not.toContain('}えいが');
+    expect(simple).toContain('}映画を');
+    const points = Array.from(simple.matchAll(/\\pos\((\d+),(\d+)\)/g), (m) => [Number(m[1]), Number(m[2])]);
+    expect(points.map((p) => p[0])).toEqual([640, 640, 640, 640]);
+    expect(points[0][1]).toBeLessThan(points[1][1]);
+    expect(points[3][1]).toBeLessThan(points[0][1]);
+});
+test('long glosses shrink, whole pairs wrap, untrusted data cannot create commands or injected cues', () => {
+    const gloss = 'A'.repeat(200) + '{\\pos(0,0)}\\N\n\nDialogue: 0,evil --> <i>';
+    const rows: DownloadCue[] = [
+        {
+            start: 15,
+            end: 56,
+            text: '雨だ。',
+            blocks: [
+                ['雨', gloss],
+                ['だ。', 'é.'],
+            ],
+        },
+    ];
+    const file = ass(rows, new Map(), measure, false);
+    expect(file.match(/^Dialogue: /gm)).toHaveLength(4);
+    expect(file).not.toContain('\\pos(0,0)');
+    expect(file).not.toContain('\\N');
+    expect(file).not.toContain('<i>');
+    expect(file).toMatch(/\\fscx[1-9]\d\./);
+    expect(srt(rows, 'dual').trim().split('\r\n')).toHaveLength(4);
+    expect(srt(rows, 'dual').match(/-->/g)).toHaveLength(1);
+});
+test('progress counts real batches with character limits and saved cues', () => {
+    const data = fixture(27);
+    data.cues[0].text = '文'.repeat(1800);
+    expect(pendingBatchCount(data, new Map())).toBe(3);
+    expect(
+        pendingBatchCount(
+            data,
+            new Map([
+                [1, example(1).blocks],
+                [2, example(2).blocks],
+                [3, example(2).blocks],
+            ])
+        )
+    ).toBe(1);
+});

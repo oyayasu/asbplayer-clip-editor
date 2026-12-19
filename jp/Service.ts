@@ -1,3 +1,4 @@
+import { openSubtitleWindow, progressBadge } from './SubtitleWindow';
 import { hiragana, parseNotation, preferences, type Token } from '@project/common/components/japanese/Readings';
 import {relaySent} from '../json-relay-background';
 import kuromoji from './kuromoji.js';
@@ -16,6 +17,8 @@ export function initJapanese() {
     browser.runtime.onMessage.addListener((msg:any,_sender:any,respond:(value:any)=>void)=>{
         if(msg?.action!=='ASB_JAPANESE')return false;
         (async()=>{
+            if(msg.op==='open-subtitles'){await openSubtitleWindow(msg.tabId,_sender);return {ok:true};}
+            if(msg.op==='subtitle-badge'){await progressBadge(msg.percent,_sender);return {};}
             if(msg.op==='relay-status')return {sent:relaySent(msg.requestId)};
             if(msg.op==='get-correction'||msg.op==='set-correction'){
                 if(typeof msg.capture!=='string'||typeof msg.sentence!=='string')throw Error('Missing capture identity.');

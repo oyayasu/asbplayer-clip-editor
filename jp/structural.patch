@@ -27,7 +27,7 @@ index 9ed90cb..021f283 100755
                                      const pref=await browser.storage.local.get('stremioSceneMode');
                                      const reason=unavailableReason(context.video);
 diff --git a/extension/src/controllers/subtitle-controller.ts b/extension/src/controllers/subtitle-controller.ts
-index 7b650f9..3c3cf1a 100755
+index 7b650f9..f2514c4 100755
 --- a/extension/src/controllers/subtitle-controller.ts
 +++ b/extension/src/controllers/subtitle-controller.ts
 @@ -1,3 +1,4 @@
@@ -35,7 +35,7 @@ index 7b650f9..3c3cf1a 100755
  import { JapanesePlayback } from '@/services/japanese/Playback';
  import type {
      CopyToClipboardMessage,
-@@ -105,6 +106,15 @@ export default class SubtitleController {
+@@ -105,6 +106,17 @@ export default class SubtitleController {
      private japanese=new JapanesePlayback(()=>this.subtitles.map(s=>s.text),()=>{
          this.cacheHtml();this.refreshCurrentSubtitle=true;this.refreshShowingSubtitles();
      });
@@ -47,11 +47,13 @@ index 7b650f9..3c3cf1a 100755
 +        }
 +        this.refreshCurrentSubtitle = true;
 +        this.refreshShowingSubtitles();
++    }, (percent) => {
++        void browser.runtime.sendMessage({action:'ASB_JAPANESE',op:'subtitle-badge',percent}).catch(() => {});
 +    });
      private readonly context: Binding;
      private readonly dictionary: DictionaryProvider;
      private readonly settings: SettingsProvider;
-@@ -196,6 +206,7 @@ export default class SubtitleController {
+@@ -196,6 +208,7 @@ export default class SubtitleController {
      }
  
      set subtitles(subtitles) {
@@ -59,7 +61,7 @@ index 7b650f9..3c3cf1a 100755
          this.subtitleAnnotations.setSubtitles(subtitles);
          this.japanese.reload();
      }
-@@ -237,6 +248,7 @@ export default class SubtitleController {
+@@ -237,6 +250,7 @@ export default class SubtitleController {
      setPlaybackPaused(paused: boolean): void {
          if (this.playbackPaused === paused) return;
          this.playbackPaused = paused;
@@ -67,7 +69,7 @@ index 7b650f9..3c3cf1a 100755
          this.bottomSubtitlesElementOverlay.refresh();
          this.topSubtitlesElementOverlay.refresh();
      }
-@@ -516,6 +528,7 @@ export default class SubtitleController {
+@@ -516,6 +530,7 @@ export default class SubtitleController {
      bind() {
          this.subtitleAnnotations.bind();
          this.japanese.bind();
@@ -75,7 +77,7 @@ index 7b650f9..3c3cf1a 100755
      }
  
      playbackStateChanged(state: PlaybackState): void {
-@@ -670,6 +683,8 @@ export default class SubtitleController {
+@@ -670,6 +685,8 @@ export default class SubtitleController {
  
          return subtitles.map((subtitle) => {
              const rendered = buffer.get(subtitle.index);
@@ -84,7 +86,7 @@ index 7b650f9..3c3cf1a 100755
              return {
                  html: () => {
                      if (subtitle.textImage) {
-@@ -691,7 +706,7 @@ export default class SubtitleController {
+@@ -691,7 +708,7 @@ export default class SubtitleController {
                              </div>
                          `;
                      } else {
@@ -93,7 +95,7 @@ index 7b650f9..3c3cf1a 100755
                          return this._buildTextHtml(
                              subtitle.text,
                              subtitle.track,
-@@ -701,7 +716,7 @@ export default class SubtitleController {
+@@ -701,7 +718,7 @@ export default class SubtitleController {
                          );
                      }
                  },
@@ -102,7 +104,7 @@ index 7b650f9..3c3cf1a 100755
              };
          });
      }
-@@ -720,6 +735,7 @@ export default class SubtitleController {
+@@ -720,6 +737,7 @@ export default class SubtitleController {
      }
  
      unbind() {
@@ -110,7 +112,7 @@ index 7b650f9..3c3cf1a 100755
          this.japanese.unbind();
          this.subtitleAnnotations.unbind();
  
-@@ -804,7 +820,8 @@ export default class SubtitleController {
+@@ -804,7 +822,8 @@ export default class SubtitleController {
          const previousOffset = this._computeOffset();
          if (previousOffset === offset) return;
  
@@ -120,7 +122,7 @@ index 7b650f9..3c3cf1a 100755
              text: s.text,
              textImage: s.textImage,
              start: s.originalStart + offset,
-@@ -813,7 +830,7 @@ export default class SubtitleController {
+@@ -813,7 +832,7 @@ export default class SubtitleController {
              originalEnd: s.originalEnd,
              track: s.track,
              index: s.index,
@@ -160,7 +162,7 @@ index e7c0070..6431614 100644
                  subtitles,
                  data.some((track) => typeof track.url === 'object')
 diff --git a/extension/src/services/binding.ts b/extension/src/services/binding.ts
-index 5a47c8d..5f2db3b 100755
+index 5a47c8d..6b833d9 100755
 --- a/extension/src/services/binding.ts
 +++ b/extension/src/services/binding.ts
 @@ -1,3 +1,4 @@
@@ -181,7 +183,7 @@ index 5a47c8d..5f2db3b 100755
              if (request.sender === 'asbplayer-extension-to-video' && request.src === this._registeredVideoSrc) {
                  switch (request.message.command) {
 +                    case 'structural-subtitles': {
-+                        // Only the extension popup can start transmission of subtitle text.
++                        // Only extension pages can start transmission of subtitle text.
 +                        if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('/'))) return false;
 +                        void this._structuralCommand(request.message).then(sendResponse, e => sendResponse({error: String(e.message || e)}));
 +                        return true;
@@ -198,7 +200,7 @@ index 5a47c8d..5f2db3b 100755
                  this._subtitleSource = source;
                  this._updateSubtitles(subtitles, flatten ? [files[0].name] : files.map((f) => f.name));
                  break;
-@@ -2122,6 +2132,47 @@ export default class Binding {
+@@ -2122,6 +2132,51 @@ export default class Binding {
          }
      }
  
@@ -229,6 +231,10 @@ index 5a47c8d..5f2db3b 100755
 +            }
 +            this._subtitleSource = source;
 +            this._updateSubtitles(cues, [name]);
++        } else if (data.op === 'download') {
++            const rows = await session.download(data.hash, data.track, data.japaneseOnly === true);
++            const first = controller.subtitles[0];
++            return {rows, offset:first ? first.start - first.originalStart : 0};
 +        } else if (data.op === 'offset') {
 +            if (!Number.isSafeInteger(data.offset) || Math.abs(data.offset) > 86400000) throw Error('Invalid offset.');
 +            this.playbackEngine.subtitleOffsetChanged(data.offset, {notifyPlayer: true});
@@ -247,7 +253,7 @@ index 5a47c8d..5f2db3b 100755
          const settings = source.settings;
          const reader = new SubtitleReader({
 diff --git a/extension/src/ui/components/Popup.tsx b/extension/src/ui/components/Popup.tsx
-index 1ca4402..c15aa1e 100644
+index 1ca4402..b3d35f1 100644
 --- a/extension/src/ui/components/Popup.tsx
 +++ b/extension/src/ui/components/Popup.tsx
 @@ -1,3 +1,5 @@
@@ -256,46 +262,46 @@ index 1ca4402..c15aa1e 100644
  import Grid from '@mui/material/Grid';
  import type { Command, HttpPostMessage, OpenStatisticsOverlayMessage, PopupToExtensionCommand } from '@project/common';
  import type { AsbplayerSettings, Profile } from '@project/common/settings';
-@@ -153,6 +155,23 @@ const Popup = ({
+@@ -153,6 +155,22 @@ const Popup = ({
      settingsRef.current = settings;
  
      const currentTabId = useCurrentTabId();
 +    const [structuralOpen, setStructuralOpen] = useState(false);
-+    // A manual round trip to an AI chat closes the browser popup. Reopen the
-+    // subtitle tools only for that player tab, not for unrelated tabs.
-+    useEffect(() => {
-+        let live = true;
-+        if (currentTabId !== undefined) {
-+            void browser.storage.session.get('structuralPopupTab').then(data => {
-+                if (live && data.structuralPopupTab === currentTabId) setStructuralOpen(true);
++    const openStructural = async () => {
++        if (currentTabId === undefined) return;
++        try {
++            const result = await browser.runtime.sendMessage({
++                action: 'ASB_JAPANESE', op: 'open-subtitles', tabId: currentTabId,
 +            });
++            if (result?.ok) {
++                window.close();
++                return;
++            }
++        } catch {
++            // Keep the original inline tools usable if the window was blocked.
 +        }
-+        return () => { live = false; };
-+    }, [currentTabId]);
-+    const showStructural = (open: boolean) => {
-+        setStructuralOpen(open);
-+        if (open) void browser.storage.session.set({structuralPopupTab: currentTabId});
-+        else void browser.storage.session.remove('structuralPopupTab');
++        setStructuralOpen(true);
 +    };
      const currentMediaIdWithSubtitles = useMediaId({
          whereAsbplayer: (a) => a.tab?.id === currentTabId,
          whereVideoElement: (v) => v.id === currentTabId,
-@@ -176,6 +195,10 @@ const Popup = ({
+@@ -176,6 +194,10 @@ const Popup = ({
          return null;
      }
  
 +    if (structuralOpen) {
-+        return <StructuralPopup tabId={currentTabId} onClose={() => showStructural(false)} />;
++        return <StructuralPopup tabId={currentTabId} onClose={() => setStructuralOpen(false)} />;
 +    }
 +
      return (
          <Paper>
              <Stack direction="column" spacing={1.5} sx={{ padding: theme.spacing(1.5) }}>
-@@ -219,6 +242,9 @@ const Popup = ({
+@@ -219,6 +241,10 @@ const Popup = ({
                      )}
                      <NavButton startIcon={<TutorialIcon />} onClick={onOpenUserGuide} label={t('action.userGuide')} />
                  </ButtonGroup>
-+                <Button variant="outlined" size="small" startIcon={<TranslateIcon />} onClick={() => showStructural(true)}>
++                <Button variant="outlined" size="small" startIcon={<TranslateIcon />} endIcon={<LaunchIcon />}
++                    disabled={currentTabId === undefined} onClick={openStructural}>
 +                    Japanese subtitles · 日本語 → PT-BR
 +                </Button>
                  <Grid

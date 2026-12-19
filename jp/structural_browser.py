@@ -1,5 +1,7 @@
 """Installed Chromium scenarios with local subtitle files and a controlled ChatGPT page."""
 import json
+import subprocess
+from pathlib import Path
 from playwright.sync_api import expect
 
 def structural_flow(ctx,base,video,command,msg,previews):
@@ -16,17 +18,41 @@ def structural_flow(ctx,base,video,command,msg,previews):
     def overlay():
         return video.locator('.asbplayer-subtitles-container-bottom > div.asbplayer-subtitles:not([aria-hidden=true]) .asb-structural-pt')
     def open_panel():
-        popup=ctx.new_page()
-        ctx.new_cdp_session(popup).send('Emulation.setFocusEmulationEnabled',{'enabled':True})
-        popup.goto(base+'/popup-ui.html')
+        # Only the toolbar host is represented by a page. The control window
+        # itself must be created by the installed extension through windows.create.
+        launcher=ctx.new_page()
+        ctx.new_cdp_session(launcher).send('Emulation.setFocusEmulationEnabled',{'enabled':True})
+        launcher.goto(base+'/popup-ui.html')
         video.bring_to_front()
-        popup.get_by_text('Japanese subtitles',exact=False).first.evaluate('button=>button.click()')
+        button=launcher.get_by_role('button',name='Japanese subtitles',exact=False)
+        expect(button).to_be_enabled()
+        launcher.wait_for_timeout(300)
+        with ctx.expect_page(timeout=15000) as opened:
+            button.evaluate('b=>{setTimeout(()=>b.click(),0)}')
+        popup=opened.value
+        popup.wait_for_url(base+'/subtitles.html?tab=*')
+        if not launcher.is_closed():launcher.close()
+        popup.bring_to_front()
         try:
             expect(popup.get_by_label('Subtitle file',exact=True)).to_be_attached(timeout=10000)
+            assert popup.evaluate("async()=> (await chrome.windows.getCurrent()).type")== 'popup'
         except Exception:
-            print('Subtitle popup:',popup.locator('body').inner_text()[:400],flush=True)
+            print('Subtitle window:',popup.locator('body').inner_text()[:400],flush=True)
             raise
         return popup
+
+    def download(popup,fmt,filename):
+        popup.get_by_label('Download format').select_option(fmt)
+        with popup.expect_download(timeout=15000) as event:
+            popup.get_by_role('button',name='Download subtitles',exact=True).click()
+        item=event.value
+        assert item.suggested_filename==filename,item.suggested_filename
+        path=Path(item.path())
+        content=path.read_text(encoding='utf-8-sig')
+        if fmt=='ruby' and previews:
+            subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i','color=c=0x343439:s=1280x720:d=1',
+                '-vf',f'ass={path}', '-frames:v','1',str(previews/'structural-export.png')],check=True)
+        return content
 
     video.bring_to_front()
     video.locator('video').evaluate('v=>{v.pause();v.width=960;v.height=540;document.body.style.background="#202026"}')
@@ -47,7 +73,23 @@ def structural_flow(ctx,base,video,command,msg,previews):
     data['lines']=[dict(id=1,blocks=blocks)]
     request('paste',hash=original['hash'],raw=json.dumps(data,ensure_ascii=False))
     expect(popup.get_by_text('1 / 1 cues saved')).to_be_visible()
+    popup.set_viewport_size({'width':612,'height':625})
     if previews: popup.locator('#root').screenshot(path=previews/'structural-popup.png')
+    popup.set_viewport_size({'width':375,'height':730})
+    assert popup.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    if previews:popup.screenshot(path=previews/'structural-narrow.png',full_page=True)
+    popup.set_viewport_size({'width':612,'height':625})
+    ja=download(popup,'ja','local.ja.srt')
+    assert line in ja and 'Por que' not in ja,ja
+    pt=download(popup,'pt','local.pt-BR.srt')
+    assert line not in pt and 'Por que uma coisa dessas perguntar?' in pt,pt
+    dual=download(popup,'dual','local.ja.pt-BR.srt')
+    assert line+'\nPor que uma coisa dessas perguntar?' in dual,dual
+    paired=download(popup,'blocks','local.blocks.ass')
+    assert paired.count('Dialogue: ')==6 and '}そんな事を' in paired,paired
+    ruby=download(popup,'ruby','local.blocks.furigana.ass')
+    assert '}こと' in ruby and '}き' in ruby and '}uma coisa dessas' in ruby,ruby
+    print('PASS detached window, narrow layout and all five real downloads including offline ruby.',flush=True)
     popup.close()
     video.bring_to_front()
     expect(video.locator('.asbplayer-subtitles-container-bottom > div.asbplayer-subtitles ruby rt').first).to_be_visible(timeout=15000)
@@ -93,7 +135,9 @@ def structural_flow(ctx,base,video,command,msg,previews):
             const reply=document.createElement('div');reply.dataset.messageAuthorRole='assistant';reply.className='markdown';
             const lines=data.lines.map(([id,text])=>({id,blocks:[[text,'Vamos!']]}));
             const pre=document.createElement('pre');pre.textContent=JSON.stringify({...data,lines,_asbReceipt:receipt});
-            reply.append(pre);document.body.append(reply);
+            reply.append(pre);
+            if(window.batches.length===1)window.completeFirst=()=>document.body.append(reply);
+            else document.body.append(reply);
         };
     }""")
     video.bring_to_front()
@@ -104,6 +148,24 @@ def structural_flow(ctx,base,video,command,msg,previews):
     popup.get_by_role('button',name='Automatic',exact=True).evaluate('b=>b.click()')
     popup.get_by_role('button',name='Translate',exact=True).evaluate('b=>b.click()')
     expect(popup.get_by_role('button',name='Stop',exact=True)).to_be_visible()
+    popup.get_by_role('button',name='Pause',exact=True).click()
+    expect(popup.get_by_role('button',name='Cancel pause')).to_be_visible()
+    ai.wait_for_function('!!window.completeFirst',timeout=10000,polling=100)
+    # Switching tabs must leave the independent window attached to the player.
+    other=ctx.new_page()
+    other.bring_to_front()
+    assert not popup.is_closed()
+    ai.evaluate('window.completeFirst()')
+    expect(popup.get_by_text('24 / 25 cues saved')).to_be_visible(timeout=25000)
+    expect(popup.get_by_role('button',name='Resume',exact=True)).to_be_visible()
+    assert popup.evaluate("""async()=>chrome.action.getBadgeText({tabId:Number(new URL(location.href).searchParams.get('tab'))})""")=='96%'
+    other.close()
+    popup.bring_to_front()
+    popup.set_viewport_size({'width':612,'height':660})
+    if previews:popup.screenshot(path=previews/'structural-progress.png',full_page=True)
+    partial=download(popup,'dual','batch.partial.ja.pt-BR.srt')
+    assert partial.count('Vamos!')==24
+    popup.get_by_role('button',name='Resume',exact=True).click()
     popup.close()
     video.bring_to_front()
     for _ in range(80):

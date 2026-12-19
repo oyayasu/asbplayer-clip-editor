@@ -180,3 +180,9 @@ JP_HEADFUL=1 JP_PREVIEWS=card-previews xvfb-run -a python jp/browser-smoke.py as
 ```
 
 Use the workflow's pinned Playwright focus adjustment, Brave executable, Stremio settings and disposable profile for full integration coverage. The separate six-line demonstration passed the local SRT reader and JSON import check. Neither a structural match nor the automated tests verify translation quality, subtle particle meaning or name readings. The real account's Gemini background behavior remains an open acceptance item.
+
+## December 19 — Window and downloads
+
+The user confirmed the original v1.3.0 flow works and the job survived closing the popup. On the new working tree, the common command in the previous section passed 167/167 and the extension session suite passed 5/5. Added real batch sizing, pause after a reply, resume, stop, failed-ID recovery, stale track and partial snapshots, SRT variants, offset clipping, file names, ASS escaping, ruby placement, long gloss wrapping and simultaneous cues. Extension tsc, WXT and jp/check-package.py passed. The sequential installer tests require a checkout named asbplayer. A fresh checkout in the workflow layout passed all steps, dictionary checks and a source comparison to the tested tree.
+
+A local harness used the exporter with the bundled kuromoji dictionary and seven synthetic cues. FFprobe read all three SRTs and both ASS variants. FFmpeg/libass rendered seven frames for visual review. The local headless Brave process again failed on a process-singleton socket before startup. Installed interaction evidence will come from the headful workflow.

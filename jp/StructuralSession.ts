@@ -9,6 +9,9 @@ import {
     hasJapanese,
     nextBatch,
     parseBatch,
+    pendingBatchCount,
+    type QueueStats,
+    type DownloadCue,
     revealed,
     translateEpisode,
     type Blocks,
@@ -37,6 +40,11 @@ export class StructuralSession {
     private loading?: Promise<void>;
     private version = 0;
     private job?: symbol;
+    private failed = new Set<number>();
+    private queue?: QueueStats;
+    private startMs = 0;
+    private initialCount = 0;
+    private wake?: () => void;
     private provider?: Provider;
     private held = false;
     private status = '';
@@ -47,7 +55,8 @@ export class StructuralSession {
     constructor(
         private video: () => HTMLMediaElement,
         private japanese: () => boolean,
-        private repaint: (clear?: boolean) => void
+        private repaint: (clear?: boolean) => void,
+        private badge?: (percent?: number) => void
     ) {}
     bind() {
         this.active = true;
@@ -139,7 +148,10 @@ export class StructuralSession {
         return this.done.get(i + 1);
     }
     load(cues: readonly Cue[], track?: number) {
-        this.job = undefined;
+        this.stop();
+        this.queue = undefined;
+        this.failed.clear();
+        this.provider = undefined;
         this.held = false;
         this.saving = false;
         this.source = cues
@@ -193,26 +205,79 @@ export class StructuralSession {
         const rows = Object.fromEntries(lines.map(({ id, blocks }) => [cacheKey(episode.hash, id), blocks]));
         await browser.storage.local.set(rows);
         if (this.episode !== episode) return;
-        for (const line of lines) this.done.set(line.id, line.blocks);
+        for (const line of lines) {
+            this.done.set(line.id, line.blocks);
+            this.failed.delete(line.id);
+        }
+        if (this.job) this.showProgress();
         this.repaint(true);
+    }
+    private showProgress() {
+        if (this.episode) this.badge?.(Math.floor((100 * this.done.size) / this.episode.cues.length));
+    }
+    private stats(): QueueStats | undefined {
+        const q = this.queue;
+        if (!q) return;
+        const elapsedMs =
+            q.elapsedMs + (q.phase === 'running' || q.phase === 'pausing' ? Math.max(0, Date.now() - this.startMs) : 0);
+        const saved = this.done.size - this.initialCount;
+        const left = (this.episode?.cues.length ?? 0) - this.done.size - this.failed.size;
+        return {
+            ...q,
+            elapsedMs,
+            remainingMs:
+                q.phase === 'running' && saved > 0 && left > 0 ? Math.round((elapsedMs * left) / saved) : undefined,
+        };
+    }
+    private endQueue() {
+        this.job = undefined;
+        if (this.queue) {
+            this.queue.elapsedMs = this.stats()!.elapsedMs;
+            this.queue.phase = 'ended';
+        }
+        this.wake?.();
+        this.wake = undefined;
+        this.badge?.();
     }
     private stop() {
         if (this.job) {
-            this.job = undefined;
-            this.status = 'Stopped. A submitted message can still finish in the AI tab.';
+            const paused = this.queue?.phase === 'paused';
+            this.endQueue();
+            this.status = paused
+                ? 'Stopped. Saved cues are safe.'
+                : 'Stopped. A submitted message can still finish in the AI tab.';
         }
     }
     private async generate(episode: Episode, provider: Provider) {
         const job = (this.job = Symbol());
         this.provider = provider;
+        this.startMs = Date.now();
+        this.initialCount = this.done.size;
+        this.failed.clear();
+        const q: QueueStats = { batch: 0, batches: 0, phase: 'running', elapsedMs: 0 };
+        this.queue = q;
         const current = () => this.active && this.job === job && this.episode === episode;
         try {
+            q.batches = pendingBatchCount(episode, this.done);
+            this.showProgress();
             await translateEpisode(
                 episode,
                 this.done,
                 current,
                 async (ids, retry) => {
                     if (!current()) throw Error('Stopped.');
+                    // A pause drains the outstanding reply. No new prompt (even a
+                    // retry) leaves this binding until the user resumes.
+                    if (q.phase === 'pausing') {
+                        q.elapsedMs = this.stats()!.elapsedMs;
+                        q.phase = 'paused';
+                        this.status = 'Paused. Saved cues are safe.';
+                        await new Promise<void>((resolve) => {
+                            this.wake = resolve;
+                        });
+                        if (!current()) throw Error('Stopped.');
+                    }
+                    if (!retry) q.batch++;
                     const requestId = uuid();
                     const label = (retry ? 'Retrying ' : 'Translating ') + ids.length + ' cues from #' + ids[0];
                     this.status = label + '…';
@@ -250,7 +315,10 @@ export class StructuralSession {
                         throw Error(result?.error || 'No complete reply. Check the AI tab before resuming.');
                     return { raw: result.response, receipt: requestId };
                 },
-                (lines) => this.save(episode, lines)
+                (lines) => this.save(episode, lines),
+                (ids) => {
+                    if (current()) for (const id of ids) this.failed.add(id);
+                }
             );
             if (current()) this.status = 'Translation complete.';
         } catch (e) {
@@ -259,8 +327,23 @@ export class StructuralSession {
                 this.status = '';
             }
         } finally {
-            if (current()) this.job = undefined;
+            if (current()) this.endQueue();
         }
+    }
+    // A read-only snapshot of the selected track. Source timing stays intact
+    // until the user chooses whether to apply the player offset in the file.
+    async download(hash: string, track: number, japaneseOnly: boolean): Promise<DownloadCue[]> {
+        await this.loading;
+        const episode = this.episode;
+        if (!this.active || !episode || episode.hash !== hash || this.track !== track || !this.japanese())
+            throw Error('Subtitle track changed. Refresh and try again.');
+        const rows: DownloadCue[] = [];
+        episode.cues.forEach(({ originalStart: start, originalEnd: end, text }, i) => {
+            const blocks = japaneseOnly ? undefined : this.done.get(i + 1);
+            if (japaneseOnly || blocks) rows.push({ start, end, text, blocks });
+        });
+        if (!rows.length) throw Error('No translated cues yet.');
+        return rows;
     }
     async action(op: string, data: any) {
         await this.loading;
@@ -277,6 +360,19 @@ export class StructuralSession {
             this.stop();
             return;
         }
+        if (op === 'pause' || op === 'resume') {
+            const q = this.queue;
+            if (!this.job || !q) return;
+            if (op === 'pause' && q.phase === 'running') q.phase = 'pausing';
+            if (op === 'resume') {
+                if (q.phase === 'paused') this.startMs = Date.now();
+                q.phase = 'running';
+                this.wake?.();
+                this.wake = undefined;
+            }
+            return;
+        }
+        if (op === 'export' && episode) return archive(episode, this.done);
         if (this.job || this.saving) throw Error('Stop the current translation first.');
         if (op === 'track') {
             this.load(this.source, data.track);
@@ -285,7 +381,6 @@ export class StructuralSession {
             return;
         }
         if (!episode) throw Error(this.error || 'Load a Japanese subtitle file first.');
-        if (op === 'export') return archive(episode, this.done);
         if (op === 'prompt') return batchPrompt(episode, nextBatch(episode, this.done));
         if (!this.japanese()) throw Error('Select Japanese as the study language first.');
         this.error = '';
@@ -294,6 +389,7 @@ export class StructuralSession {
             if (!['chatgpt', 'gemini'].includes(data.provider)) throw Error('Unknown provider.');
             void this.generate(episode, data.provider);
         } else if (op === 'import' || op === 'paste') {
+            this.queue = undefined;
             this.saving = true;
             try {
                 const ids = op === 'paste' ? nextBatch(episode, this.done) : undefined;
@@ -321,6 +417,8 @@ export class StructuralSession {
             offset,
             visible,
             busy: !!this.job,
+            queue: this.stats(),
+            failed: this.failed.size,
             provider: this.provider,
             display: this.display,
             japanese: this.japanese(),
