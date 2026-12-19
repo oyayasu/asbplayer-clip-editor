@@ -2,13 +2,37 @@
 
 A extensão exibe uma frase japonesa com furigana e uma tradução estrutural em português brasileiro. A tradução acompanha a ordem dos blocos japoneses. No cartão do Anki, o campo **Translation** continua reservado à tradução natural.
 
+## Se o episódio já está traduzido
+
+Na aba do vídeo, abra **Japanese subtitles** no menu da extensão. Se necessário, carregue a mesma legenda japonesa em **Load subtitles**. Confira quantas falas estão salvas e escolha **Download format → Download subtitles**. Para um episódio já salvo, não é preciso abrir o chat nem traduzir de novo.
+
 ## Primeiro episódio
 
 1. Extraia o ZIP da extensão. Para atualizar uma instalação descompactada no Brave, conserve a pasta anterior, substitua o conteúdo dela pelo do novo ZIP e clique em **Recarregar** em `brave://extensions`. Se for a primeira instalação, ative o modo do desenvolvedor e use **Carregar sem compactação** na pasta que contém `manifest.json`. Atualize as abas do vídeo e da IA.
-2. Dê play no **Stremio Web**. Com a aba do vídeo ativa, abra o menu da extensão e clique em **Japanese subtitles**. Se a extensão ainda estiver em inglês para estudo, use **Switch study language to Japanese**. Isso muda também o idioma de estudo do editor.
+2. Dê play no **Stremio Web**. Com a aba do vídeo ativa, abra o menu da extensão e clique em **Japanese subtitles**. Os controles abrem em uma janela separada, ligada a essa aba. Se a extensão ainda estiver em inglês para estudo, use **Switch study language to Japanese**. Isso muda também o idioma de estudo do editor.
 3. Use **Load subtitles** ou arraste o arquivo para a área tracejada. Carregue o SRT, ASS ou VTT japonês em UTF-8, com até 8 MiB. Se o asbplayer já tiver a faixa, selecione-a diretamente. Se carregou o arquivo somente no Stremio e a extensão não o reconheceu, carregue-o pelo menu da extensão. Desligue a legenda do player se houver duplicação.
-4. Para gerar a tradução, abra uma única conversa dedicada com o ChatGPT ou Gemini. Volte ao vídeo e escolha **Automatic**, o provedor e **Translate**. A extensão envia ao chat os textos das falas em lotes, com identificadores para conferência. Não envia o arquivo de vídeo, o áudio, o caminho local, o nome da legenda ou o endereço do vídeo.
-5. Pode fechar o menu e assistir. Mantenha o vídeo e a conversa abertos. As falas ainda não traduzidas continuam em japonês. O contador indica quantas falas foram salvas. Ao voltar ao menu na mesma aba, o painel de legendas volta a abrir. Use **Back to settings** para retornar ao menu normal.
+4. Para gerar a tradução, abra uma única conversa dedicada com o ChatGPT ou Gemini. Na janela de legendas, escolha **Automatic**, o provedor e **Translate**. A extensão envia ao chat os textos das falas em lotes, com identificadores para conferência. Não envia o arquivo de vídeo, o áudio, o caminho local, o nome da legenda ou o endereço do vídeo.
+5. Você pode trocar de aba, mover, redimensionar ou minimizar a janela. Ela pode ficar atrás do navegador. Para trazê-la de volta, clique em **Japanese subtitles** na aba do vídeo. Mesmo se fechar os controles, a geração continua. Mantenha as abas do vídeo e da conversa abertas, sem recarregá-las. As falas pendentes continuam em japonês.
+
+A porcentagem aparece no título da janela e, durante a geração, no ícone da extensão na aba do vídeo. O painel mostra quantas falas foram salvas, o lote atual, as pendências, as falhas e o tempo de trabalho desta execução. A estimativa de tempo restante aparece depois de salvar as primeiras falas e pode variar com a velocidade da IA.
+
+## Baixar uma legenda
+
+Em **Download format**, escolha o conteúdo do arquivo. Essa escolha é independente do que você está vendo no vídeo. Clique em **Download subtitles** para salvar. O navegador prepara o arquivo localmente.
+
+| Formato | Resultado |
+| --- | --- |
+| **SRT · Two lines** | Japonês acima do português na ordem japonesa. Experimente primeiro se tiver dúvidas sobre o player. |
+| **SRT · Portuguese** | Só a tradução estrutural, na ordem em que os blocos aparecem. |
+| **SRT · Japanese** | Texto japonês da faixa carregada. Funciona mesmo antes de traduzir. A formatação visual do arquivo de origem não é copiada. |
+| **ASS · Aligned blocks** | Cada bloco japonês fica centralizado sobre sua tradução. |
+| **ASS · Aligned blocks + furigana** | Acrescenta leituras acima dos kanjis pelo dicionário offline. Pode haver omissões e erros, especialmente em nomes próprios. |
+
+Se houver um ajuste de sincronização aplicado, **Apply player offset** vem marcado. Desmarque para salvar com os horários originais. Ao adiantar falas, o início é limitado a zero e falas que já terminaram no instante zero ficam de fora. Se carregar o arquivo ajustado em outro player, comece com o atraso do player em zero.
+
+É possível baixar durante a geração. Quando ainda faltam traduções, a janela avisa e o nome do arquivo inclui `.partial.`. Nesse caso, as opções que incluem português salvam somente as falas já traduzidas nos horários correspondentes. Ao completar a tradução, baixe novamente para ter a versão inteira.
+
+O formato ASS precisa de um player que respeite estilos e posicionamento. As fontes disponíveis também influenciam o resultado. Se o player empilhar as palavras, use **SRT · Two lines**. Os arquivos baixados são estáticos. Para usar F8, revelar ao pausar ou selecionar blocos no Anki, continue com a legenda japonesa de origem e a tradução salva na extensão.
 
 ## Como assistir
 
@@ -27,9 +51,10 @@ O padrão é **Aligned blocks** com **Hold key**. O furigana usa o dicionário o
 
 ## Pausar o trabalho, trocar de provedor e guardar uma cópia
 
+- **Pause** espera a resposta atual e salva as falas válidas antes de pausar. **Cancel pause** cancela a pausa solicitada. Depois que a fila parar, **Resume** continua. Se o último lote concluir o episódio, a geração termina normalmente.
 - **Stop** interrompe a fila. Uma mensagem que já chegou à IA pode continuar sendo respondida. Antes de retomar, confira se ela terminou. **Resume** pede as falas pendentes.
-- A extensão processa até 24 falas por mensagem, com lotes menores para falas longas. Em respostas reconhecidas, ela preserva as falas corretas e tenta novamente as ausentes ou inválidas uma vez. Uma interrupção, um JSON truncado ou uma resposta sem o identificador esperado interrompem o envio. Os limites de mensagens do provedor continuam valendo.
-- Para conduzir cada lote, use **Manual → Copy prompt**. Gere a resposta, copie o JSON e volte ao painel do vídeo para clicar em **Paste JSON**. Se o navegador bloquear a leitura da área de transferência, cole no campo que se abrir. Repita até concluir.
+- A extensão processa até 24 falas por mensagem, com lotes menores para falas longas. Em respostas reconhecidas, ela preserva as falas corretas e tenta novamente as ausentes ou inválidas uma vez. Uma interrupção, um JSON truncado ou uma resposta sem o identificador esperado interrompem o envio. Se restarem apenas falas com erro, **Retry failed** permite tentar essas falas novamente. Os limites de mensagens do provedor continuam valendo.
+- Para conduzir cada lote, use **Manual → Copy prompt**. Gere a resposta, copie o JSON e volte à janela de legendas para clicar em **Paste JSON**. Se o navegador bloquear a leitura da área de transferência, cole no campo que se abrir. Repita até concluir.
 - A tradução fica no armazenamento local da extensão. Reabra o mesmo arquivo, mesmo renomeado ou com horários diferentes, para recuperar o progresso. O texto e a ordem das falas processadas precisam coincidir. Trocar de episódio encerra a fila anterior.
 - **Export JSON** gera uma cópia completa ou parcial. Use **Import JSON** depois de carregar a legenda correspondente. O arquivo contém o texto japonês e o português. Faça uma cópia antes de remover a extensão ou mudar de perfil do navegador.
 
@@ -41,7 +66,7 @@ A validação protege o japonês original. O sentido das traduções e as leitur
 
 ## Se algo não aparecer
 
-- Se o painel não encontrar o vídeo, dê play na própria página do Stremio Web, reabra o menu e clique em **Refresh**. Se houver mais de um player, confira o campo **Video**.
+- Se o painel não encontrar o vídeo, dê play na própria página do Stremio Web, clique em **Refresh** na janela de legendas. Se houver mais de um player, confira o campo **Video**.
 - Se nenhuma legenda aparecer, use **Show player subtitles** quando disponível. Verifique também o tempo da primeira fala e o ajuste em **Offset (seconds)**.
 - Se aparecer só o japonês, confira se a fala já tem tradução e se **Japanese only** está desligado. Para isolar um conflito com F8, selecione **Always**. Se funcionar, escolha outra tecla ou tente **Fn + F8**.
 - Se uma resposta da IA atrasar, confira a conversa antes de clicar em **Resume**. Uma solicitação enviada ainda pode ser concluída. Você também pode usar **Manual** para as falas restantes.

@@ -152,6 +152,14 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture",english=False):
             '-map','0:v','-map','1:a','-vf','scale=1080:720,fps=30','-c:v','libvpx','-deadline','realtime',
             '-threads','2','-c:a','libopus','-ar','48000','-shortest',str(larger)],check=True)
         video=larger
+    elif site=='deployed':
+        # The source is only 3s long. Leave time to inspect subtitles and
+        # open the editor before the real player reaches its end screen.
+        # Repeat the same bytes without transcoding or changing the test interval.
+        longer=Path(profile)/'stremio-repeat.webm'
+        subprocess.run(['ffmpeg','-y','-loglevel','error','-stream_loop','9','-i',str(video),
+            '-c','copy',str(longer)],check=True)
+        video=longer
     page=ctx.new_page()
     url='https://web.stremio.com/'
     content=video.read_bytes()
@@ -227,8 +235,14 @@ def scene_flow(ctx,evaluate,profile,message,site="fixture",english=False):
         page.close()
         print('PASS deployed Stremio: public Sintel direct stream plays, recording restriction explained, Image selected.',flush=True)
         return
-    expect(control).to_be_enabled(timeout=10000)
     player=page.locator('video').first
+    try:
+        expect(control).to_be_enabled(timeout=10000)
+    except AssertionError:
+        print('Scene capability diagnostics',site,frame.get_by_role('alert').all_text_contents(),
+              frame.locator('body').inner_text()[:500],
+              page.locator('video').evaluate_all('vs=>vs.map(v=>({ended:v.ended,time:v.currentTime,width:v.videoWidth,duration:v.duration,ready:v.readyState}))'),flush=True)
+        raise
     if site=='fixture':
         # Freeze a known playback state so cancelling or finishing must restore all of it.
         player.evaluate("async v=>{v.pause();v.playbackRate=1.25;v.muted=false;v.currentTime=.25;"

@@ -1337,3 +1337,9 @@ The video binding owns each translation job. Closing the popup leaves it running
 The user confirmed the published v1.3.0 workflow works. They want to keep the generation panel open while switching tabs and download the generated subtitles in ordinary player formats. Use a movable, resizable window associated with the originating video tab. Keep generation and saved progress independent of the window. Reuse a window already open for the same tab, offer visible progress and safe queue controls, and handle a lost video. Preserve the existing grey and pink controls and language choices.
 
 Offer Japanese, structural PT-BR and bilingual two-line SRT plus positioned bilingual ASS blocks with optional offline furigana. Preserve active timing, label partial output, keep translation local during export and make player limitations clear. The user declined the independent study file. Keep the existing JSON backup contract unchanged. No release, Firefox changes or unrelated work.
+
+### Implementation choices
+
+Commit `76ddc396527b8b7ba1808ba28d45e7b47abe98b9` opens or focuses the window from **Japanese subtitles**. Its address contains only the source tab ID as a parameter. In case of a blocked window the embedded view remains available. The icon on the video tab shows the running percentage. Pause accepts the current answer before waiting. Stop abandons pending work, keeping saved translations. Batch totals reflect both cue and text limits. Remaining time is an estimate based on saved cues in this run.
+
+Each static export uses a snapshot of the current track and the applied offset by default. The user may opt out of the offset. The Japanese SRT uses all source cues. Files with Portuguese contain only validated translations and use a partial marker when incomplete. ASS positioning requires player support and font availability. Ruby export uses contextual offline readings. No new permissions, study format, AI prompt or note model.

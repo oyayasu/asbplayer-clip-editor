@@ -79,9 +79,29 @@ def structural_flow(ctx,base,video,command,msg,previews):
     assert popup.evaluate('document.documentElement.scrollWidth<=innerWidth')
     if previews:popup.screenshot(path=previews/'structural-narrow.png',full_page=True)
     popup.set_viewport_size({'width':612,'height':625})
+    # A second launch from the toolbar extension page focuses the existing window.
+    video.bring_to_front()
+    launcher=ctx.new_page()
+    launcher.goto(base+'/popup-ui.html')
+    target=int(popup.url.split('?tab=')[1])
+    result=launcher.evaluate("tabId=>chrome.runtime.sendMessage({action:'ASB_JAPANESE',op:'open-subtitles',tabId})",target)
+    assert result.get('ok'),result
+    assert popup.evaluate('''async()=> (await chrome.windows.getAll({populate:true,windowTypes:['popup']}))
+        .filter(w=>w.tabs.some(t=>t.url===location.href||t.pendingUrl===location.href)).length''')==1
+    launcher.close()
+    popup.bring_to_front()
+    request('offset',offset=-1500)
+    apply=popup.get_by_role('checkbox',name='Apply player offset',exact=False)
+    expect(apply).to_be_checked()
     ja=download(popup,'ja','local.ja.srt')
     assert line in ja and 'Por que' not in ja,ja
+    assert '00:00:00,000 --> 00:00:13,500' in ja,ja
+    apply.uncheck()
     pt=download(popup,'pt','local.pt-BR.srt')
+    assert '00:00:00,000 --> 00:00:15,000' in pt,pt
+    request('offset',offset=0)
+    expect(apply).to_have_count(0)
+    print('PASS reusing the same window, applied negative offset and original timestamps.',flush=True)
     assert line not in pt and 'Por que uma coisa dessas perguntar?' in pt,pt
     dual=download(popup,'dual','local.ja.pt-BR.srt')
     assert line+'\nPor que uma coisa dessas perguntar?' in dual,dual

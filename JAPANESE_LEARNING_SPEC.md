@@ -190,3 +190,7 @@ Blank English configurations resolve to the managed English model. Explicit Engl
 ## Structural subtitles during playback
 
 On the Chromium branch, [Japanese subtitle playback](docs/japanese-study/legendas.md) uses the independent `asb-blocks-1` format. Keep Japanese source text and its order intact, group constructions by function and display the short PT-BR gloss beneath its Japanese span or within a second line. The learner can reveal either view on demand. For a matching capture, choosing a Japanese span adds an optional focus term. Keep the natural translation and the existing `ja-2` card analysis independent of these glosses. See [the December 17 requirements](NEXT_UPDATE_SPEC.md) and [verification](JAPANESE_LEARNING_VALIDATION.md#verified-structural-subtitle-build-for-brave).
+
+## Subtitle window and static downloads
+
+The controls run in a separate browser window tied to the source tab. The video still owns translation and per-cue storage. Playback reveal and Anki focus remain interactive features of the extension. SRT and ASS downloads contain timed text for external players. The learner deferred an independent study file. Existing JSON backups still require a matching Japanese track. See [download options and timing](docs/japanese-study/legendas.md#baixar-uma-legenda).
