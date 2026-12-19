@@ -275,9 +275,25 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     video_file=Path(profile)/'fixture.webm'
     video_file.write_bytes(b64decode(Path(__file__).with_name('fixture.webm.b64').read_bytes()))
     video_page=ctx.new_page()
-    video_page.route('https://example.net/**',lambda r:r.fulfill(path=video_file,content_type='video/webm')
-        if r.request.url.endswith('.webm') else r.fulfill(content_type='text/html',
-        body='<html><body><video width="640" height="360" autoplay muted playsinline loop src="/fixture.webm"></video></body></html>'))
+    # A flat 200 response can expose a zero-length seekable range in Chromium.
+    # Serve the fixture like a seekable video, including single byte-range requests.
+    def video_route(route):
+        if not route.request.url.endswith('.webm'):
+            return route.fulfill(content_type='text/html',
+                body='<html><body><video width="640" height="360" autoplay muted playsinline loop src="/fixture.webm"></video></body></html>')
+        body = video_file.read_bytes()
+        headers = {'Accept-Ranges': 'bytes'}
+        requested = route.request.headers.get('range', '')
+        if not requested:
+            return route.fulfill(body=body, content_type='video/webm', headers=headers)
+        start, end = requested.removeprefix('bytes=').split('-')
+        first = int(start) if start else max(0, len(body) - int(end))
+        last = min(int(end), len(body) - 1) if start and end else len(body) - 1
+        if first > last:
+            return route.fulfill(status=416, headers={'Content-Range': f'bytes */{len(body)}'})
+        headers['Content-Range'] = f'bytes {first}-{last}/{len(body)}'
+        return route.fulfill(status=206, body=body[first:last+1], content_type='video/webm', headers=headers)
+    video_page.route('https://example.net/**', video_route)
     video_page.goto('https://example.net/')
     prefs=service({'op':'prefs'})['prefs']
     service({'op':'save','prefs':{**prefs,'mode':'full','size':65}})

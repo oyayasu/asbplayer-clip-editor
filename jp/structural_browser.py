@@ -159,7 +159,23 @@ def structural_flow(ctx,base,video,command,msg,previews):
     for layout in ('blocks', 'line'):
         display(layout, 'always')
         for second, expected in [(0.4, cues[:2]), (1.6, cues[1:])]:
-            video.locator('video').evaluate('(v,t) => {v.pause(); v.currentTime=t}', second)
+            player = video.locator('video')
+            if layout == 'blocks' and second == 1.6:
+                # Observe one transition through playback as well as seeking while paused.
+                player.evaluate('v => v.play()')
+                video.wait_for_function('''t => {
+                    const v = document.querySelector('video');
+                    if (v.currentTime < t) return false;
+                    v.pause();
+                    return true;
+                }''', arg=second, timeout=10000)
+            else:
+                player.evaluate('(v,t) => {v.pause(); v.currentTime=t}', second)
+                video.wait_for_function("!document.querySelector('video').seeking", timeout=10000)
+            clock = player.evaluate('''v => [v.currentTime, v.paused, v.readyState,
+                Array.from({length:v.seekable.length},(_,i)=>[v.seekable.start(i),v.seekable.end(i)])]''')
+            print('Overlay sample', layout, second, clock, flush=True)
+            assert clock[1] and abs(clock[0] - second) < 0.35, clock
             expect(overlay()).to_have_text([pt for _, _, pt in expected], timeout=12000)
             expect(live.locator('ruby rt')).to_have_text([kana for _, kana, _ in expected], timeout=12000)
             positions = overlay().evaluate_all("""els=>els.map(pt=>{
