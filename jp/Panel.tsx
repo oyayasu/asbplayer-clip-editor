@@ -1,14 +1,14 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Box,Button,Checkbox,FormControlLabel,IconButton,Stack,TextField,Typography} from '@mui/material';
 import {useTheme} from '@mui/material/styles';
-import {contextualTerm,corrected,notation,parseNotation,renderReading,type Token,type Preferences} from './Readings';
+import {contextualTerm,corrected,notation,parseNotation,type Token,type Preferences} from './Readings';
 import {blank,contract,exercise,type Identity,type Study} from './Contract';
 import {importStudy,focusTerms,parseStudy,prompt} from './Study';
 import {japaneseModel,noteFields,preview,decks} from './Cards';
 import {v4 as uuid} from 'uuid';
 import RelayDiagnostics, {type RelayReply} from '../RelayDiagnostics';
 import {createPortal} from 'react-dom';
-import {Annotated,useReadingBatch} from './Offline';
+import {Annotated,Reading,useReadingBatch} from './Offline';
 import {Choice} from './Controls';
 import {Fields,FieldReading} from './Fields';
 import type {AudioClip} from '@project/common/audio-clip';
@@ -137,8 +137,8 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
     collect(draft);
     const {table:readings,pending:readingPending,unavailable}=useReadingBatch(prefs.mode==='off'?[]:japaneseStrings,service);
     const formatField=React.useCallback((text:string,reading='')=>{
-        try{return renderReading(corrected(text,reading,readings.get(text)||[]),prefs);}
-        catch{return escapeHtml(text);}
+        try{return <Reading tokens={corrected(text,reading,readings.get(text)||[])} prefs={prefs}/>;}
+        catch{return text;}
     },[readings,prefs]);
     const result=useMemo(()=>{
         try{
@@ -191,12 +191,14 @@ function Analysis({prefs,service,relay,onFields,id,mode,provider,changeProvider,
     function editor(k:'register'|'whenToUse'|'chunks'|'focusNotes'|'patterns'|'examples'|'details'){
         return <Fields key={k} name={k} shape={contract.fields[k]} value={draft[k]} change={v=>edit(k,v)}/>;
     }
-    let ruby='';try{ruby=renderReading(corrected(id.sentence,manual||draft.reading,local[0]||[]),prefs);}catch{/* Field path is shown by validation. */}
+    let sentenceTokens:Token[]=[{text:id.sentence}];
+    try{sentenceTokens=corrected(id.sentence,manual||draft.reading,local[0]||[]);}catch{/* Keep the original visible during a partial edit. */}
     const fields=result.fields; const idx=production?face:0;
     const template=japaneseModel.cardTemplates[idx][back?'Back':'Front'];
     const sentenceReading=<>
-        <Box lang="ja" sx={{fontSize:'1.4em',whiteSpace:'pre-wrap',overflowWrap:'anywhere',border:1,borderColor:'divider',borderRadius:1,px:1.25,py:.5}}
-            dangerouslySetInnerHTML={{__html:ruby||escapeHtml(id.sentence)}}/>
+        <Box lang="ja" sx={{fontSize:'1.4em',whiteSpace:'pre-wrap',overflowWrap:'anywhere',border:1,borderColor:'divider',borderRadius:1,px:1.25,py:.5}}>
+            <Reading tokens={sentenceTokens} prefs={prefs}/>
+        </Box>
         <details><summary>Correct sentence reading</summary><TextField fullWidth size="small" label="Sentence furigana" value={manual||draft.reading||notation(local[0]||[])} onChange={e=>{++revision.current;correctReading(e.target.value);setDirty(true);}}/></details>
     </>;
     return <FieldReading.Provider value={formatField}><Box sx={{display:'grid',gap:1.3,'& fieldset':{minWidth:0,mb:1},'& .jp-label':{display:'grid',my:1},'& textarea':{maxWidth:'100%'}}}>
@@ -291,15 +293,25 @@ function CardPreview({fields,template,image,audioClip,fileBacked,source}:MediaPr
         resize();
     }
 
+    // srcDoc is a TrustedHTML sink as well. Navigate the sandboxed preview
+    // to a local, short-lived document and retire it on each edit or close.
+    const [previewUrl,setPreviewUrl]=useState('');
+    useEffect(()=>{
+        const html=`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src data:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width"><style>`+japaneseModel.css+
+            'audio{max-width:100%}.image img,.image video{max-height:12rem}.card{--jp-preview-accent:#ad1457}.card.dark{--jp-preview-accent:#f48fb1}.card > #answer + .translation ~ .jp-section,.card > #answer + .translation ~ details > summary{color:var(--jp-preview-accent)}'+
+            (dark?'html{color-scheme:dark;background:#222}':'html{color-scheme:light}')+
+            '</style><body class="card jp-preview'+(dark?' dark':'')+'">'+
+            preview(template,{...fields,...media,Source:escapeHtml(source||'')});
+        const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+        setPreviewUrl(url);
+        return ()=>URL.revokeObjectURL(url);
+    },[template,fields,media,source,dark]);
+
     return <>
         {fileBacked && (image||audioClip) && !loadFileMedia &&
             <Button onClick={()=>setLoadFileMedia(true)}>Load selected scene media in preview</Button>}
         {error && <small role="alert">{error}</small>}
-        <iframe title="Japanese card preview" sandbox="allow-same-origin" onLoad={fitPreview} height="272" style={{display:'block',width:'100%',border:0}}
-            srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src data:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width"><style>`+japaneseModel.css+
-            'audio{max-width:100%}.image img,.image video{max-height:12rem}.card{--jp-preview-accent:#ad1457}.card.dark{--jp-preview-accent:#f48fb1}.card > #answer + .translation ~ .jp-section,.card > #answer + .translation ~ details > summary{color:var(--jp-preview-accent)}'+
-            (dark?'html{color-scheme:dark;background:#222}':'html{color-scheme:light}')+
-            '</style><body class="card jp-preview'+(dark?' dark':'')+'">'+
-            preview(template,{...fields,...media,Source:escapeHtml(source||'')})}/>
+        {previewUrl && <iframe title="Japanese card preview" sandbox="allow-same-origin" onLoad={fitPreview} height="272" style={{display:'block',width:'100%',border:0}}
+            src={previewUrl}/>}
     </>;
 }

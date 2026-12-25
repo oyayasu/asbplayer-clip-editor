@@ -191,7 +191,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     expect(card.locator('.cue')).to_have_text(data['production']['cue'])
     expect(card.locator('[lang=ja]').filter(has_text=data['production']['answer']['ja'])).to_have_count(0)
     def check_face(name, dark=False):
-        doc=frame.locator('iframe[title="Japanese card preview"]').get_attribute('srcdoc')
+        doc=frame.locator('iframe[title="Japanese card preview"]').evaluate(
+            'frame => "<!doctype html>" + frame.contentDocument.documentElement.outerHTML')
         review=ctx.new_page()
         review.set_viewport_size({'width':320,'height':640})
         review.emulate_media(color_scheme='dark' if dark else 'light')
@@ -333,4 +334,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as profile:
     if os.getenv('JP_LIVE_STREMIO'):
         for mode in ('direct','deployed'):
             scene_flow(ctx,evaluate,profile,msg,site=mode)
+    if os.getenv("JP_HEADFUL") and root.name == "chrome-mv3":
+        from youtube_browser import youtube_mining
+        youtube_mining(ctx,base,evaluate,service,previews)
     ctx.close()

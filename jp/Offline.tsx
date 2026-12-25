@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {contextualTerm,corrected,han,renderReading,type Preferences,type Token} from './Readings';
+import {contextualTerm,corrected,displayTokens,han,type Preferences,type Token} from './Readings';
 import type {Service} from './Panel';
 
 const emptyReadings=new Map<string,Token[]>();
@@ -32,6 +32,14 @@ export function useReadingBatch(texts:string[], service?:Service) {
 export function useReadings(texts:string[],service?:Service) {
     return useReadingBatch(texts,service).table;
 }
+// The editor lives inside a video site's about:blank frame. A host can require
+// Trusted Types there. Build real nodes and keep every subtitle fragment text.
+export function Reading({tokens,prefs}:{tokens:Token[];prefs:Preferences}) {
+    const style = {fontSize:prefs.size+'%',color:prefs.color || undefined};
+    return <>{displayTokens(tokens,prefs).map(({text,reading},i)=>
+        reading ? <ruby key={i}>{text}<rt style={style}>{reading}</rt></ruby> : text
+    )}</>;
+}
 export function Annotated({text,prefs,service,context,correction}:{text:string;prefs:Preferences;service:Service;context?:string;correction?:string}){
     const table=useReadings(context?[context,text]:[text],service);
     let tokens=table.get(text);
@@ -41,7 +49,7 @@ export function Annotated({text,prefs,service,context,correction}:{text:string;p
             tokens=contextualTerm(sentence,text,tokens||[{text}]);
         }catch{/* An unfinished correction still allows the isolated reading. */}
     }
-    return tokens?<span lang="ja" dangerouslySetInnerHTML={{__html:renderReading(tokens,prefs)}}/>:<span lang="ja">{text}</span>;
+    return <span lang="ja">{tokens ? <Reading tokens={tokens} prefs={prefs}/> : text}</span>;
 }
 
 // The player is shared with the standalone app. Only the extension sidebar supplies this context.

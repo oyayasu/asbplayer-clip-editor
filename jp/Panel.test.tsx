@@ -8,6 +8,12 @@ import salmon from './fixtures/gemini-salmon.json';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// jsdom does not provide browser blob URLs.
+beforeAll(() => {
+    URL.createObjectURL = jest.fn(() => 'blob:http://localhost/preview');
+    URL.revokeObjectURL = jest.fn();
+});
+
 test.each([
     [question,'どうしてそんな 事[じ]を 聞[き]くの？'],
     [salmon,'あら　シャケ 嫌[きら]いだったっけ？']
@@ -145,4 +151,34 @@ test('Gemini diagnostics can be copied during Fill and after Japanese fields are
         await act(async()=>button('Copy diagnostics').click());
         expect(writeText.mock.calls.at(-1)![0]).toBe('provider=gemini receipt=matched editor=filled');
     }finally{act(()=>root.unmount());host.remove();localStorage.clear();}
+});
+
+test('a Japanese sentence stays editable with raw HTML sinks blocked in the video frame', async () => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    const sentence = '食べる <i> & 3';
+    const service = async ({texts = []}: {texts?: string[]}) => ({
+        tokens: texts.map(text => text === sentence ? [{text:'食べる',reading:'たべる'}, {text:' <i> & 3'}] : [{text}]),
+    });
+    const sink = jest.spyOn(Element.prototype, 'innerHTML', 'set').mockImplementation(() => {
+        throw new TypeError('This document requires TrustedHTML assignment.');
+    });
+    try {
+        await act(async () => root.render(<Panel sentence={sentence} sentenceHost={host} initialTerm="食べる"
+            prefs={{...defaults, study:'Japanese', color:'#bb3366',size:65}} save={jest.fn()} service={service} onFields={jest.fn()}/>));
+        const text = host.querySelector('[lang="ja"] ruby')!;
+        expect(text.firstChild!.textContent).toBe('食');
+        const reading = text.querySelector('rt')!;
+        expect(reading.textContent).toBe('た');
+        expect(reading.style.fontSize).toBe('65%');
+        expect(reading.style.color).toBe('rgb(187, 51, 102)');
+        expect(host.textContent).toContain('べる <i> & 3');
+        expect(host.querySelector('i')).toBeNull();
+        expect(host.querySelector('[aria-label="Edit focus 1"] rt')?.textContent).toBe('た');
+        expect(sink).not.toHaveBeenCalled();
+    } finally {
+        sink.mockRestore();
+        act(() => root.unmount());
+        host.remove();
+    }
 });

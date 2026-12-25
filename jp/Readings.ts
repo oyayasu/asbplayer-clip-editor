@@ -59,6 +59,11 @@ export function parseNotation(raw: string, annotated: string): Token[] {
     if (offset !== raw.length) throw Error('Furigana is missing part of the original text.');
     return parts;
 }
+// The live editor and the exported Anki HTML share the same ruby boundaries.
+export function displayTokens(tokens: Token[], p: Preferences): Token[] {
+    return tokens.flatMap(t => p.mode === 'kanji' ? kanjiParts(t) : [t])
+        .map(t => p.mode !== 'off' && t.reading && han.test(t.text) ? t : {text:t.text});
+}
 export function renderReading(tokens: Token[], p: Preferences, studied: string[] = []) {
     const raw = tokens.map(t=>t.text).join('');
     const ranges: [number,number][] = [];
@@ -66,10 +71,10 @@ export function renderReading(tokens: Token[], p: Preferences, studied: string[]
         for (let i=raw.indexOf(term); i>=0; i=raw.indexOf(term,i+term.length)) ranges.push([i,i+term.length]);
     }
     let pos = 0;
-    return tokens.flatMap(t=>p.mode==='kanji' ? kanjiParts(t) : [t]).map(t=>{
+    return displayTokens(tokens,p).map(t=>{
         const start = pos; pos += t.text.length;
         const base = escapeHtml(t.text);
-        const value = p.mode !== 'off' && t.reading && han.test(t.text)
+        const value = t.reading
             ? '<ruby>'+base+'<rt style="font-size:'+p.size+'%;'+(p.color?'color:'+p.color:'')+'">'+escapeHtml(t.reading)+'</rt></ruby>' : base;
         return ranges.some(([a,b])=>a<pos && b>start) ? '<strong>'+value+'</strong>' : value;
     }).join('');

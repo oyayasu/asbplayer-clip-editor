@@ -3,7 +3,7 @@ import {Box,Button,Checkbox,FormControlLabel,Stack,TextField,Typography} from '@
 import {blank,type Shape} from './Contract';
 import {han} from './Readings';
 import {Choice} from './Controls';
-export const FieldReading=React.createContext<((text:string,reading?:string)=>string)|undefined>(undefined);
+export const FieldReading=React.createContext<((text:string,reading?:string)=>React.ReactNode)|undefined>(undefined);
 type Props={name:string;shape:Shape;value:any;reading?:string;change:(value:any)=>void};
 function TextValue({title,value,reading,change}:{title:string;value:string;reading?:string;change:(v:string)=>void}){
     const format=React.useContext(FieldReading);
@@ -11,7 +11,7 @@ function TextValue({title,value,reading,change}:{title:string;value:string;readi
     const japanese=title!=='reading' && format && han.test(value);
     if(japanese && !editing)return <Button aria-label={'Edit '+title} sx={{display:'grid',justifyItems:'start',textTransform:'none',color:'text.primary'}}
         onClick={()=>setEditing(true)}><Typography variant="caption">{title}</Typography>
-        <span dangerouslySetInnerHTML={{__html:format(value,reading)}}/></Button>;
+        <span lang="ja">{format(value,reading)}</span></Button>;
     return <TextField label={title} size="small" multiline fullWidth value={value} autoFocus={editing}
         onFocus={()=>setEditing(true)} onBlur={()=>setEditing(false)} onChange={e=>change(e.target.value)}/>;
 }

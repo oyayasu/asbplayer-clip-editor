@@ -1367,3 +1367,7 @@ Keep the verified display order and use shared English instructions with Japanes
 ### December 25 — Approved v1.3.0 installer update
 
 The user requested an in-place update of the latest release to the tested literal subtitle build from run 51836201308. Retain the installer URL, the example archive, and the original tag. Put the matching source and test links in the release notes. Scope is limited to the public Chromium installer and documentation.
+
+### December 25 — YouTube mining after recording
+
+Filipe reports a paused player with a Japanese editor that flashes and disappears after sidebar capture. He reproduced it with ordinary subtitles and requested a plain SRT test. Check the normal local subtitle import and sidebar plus button, recording, editor persistence, editable Japanese, preview and reopening with simultaneous ASS events. Keep the host's content security policy, the existing audio and screenshot flow, and saved settings intact. This is a Chromium repair. No new release request.
