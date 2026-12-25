@@ -221,3 +221,7 @@ Respond in Brazilian Portuguese on oyayasu/asbplayer-clip-editor, build-automati
 ## Standalone continuation prompt — YouTube editor after recording
 
 Respond in Brazilian Portuguese on oyayasu/asbplayer-clip-editor, build-automatic only. Read AGENTS.md and its references. Filipe asked to test an ordinary SRT because the editor flashed then disappeared while the player stayed paused. Inspect the installed run for this commit. Check sidebar SRT and ASS mining with Trusted Types enforced, captured media, editor interaction and reopen. Preserve the existing language, subtitle and Anki contracts and all host security policies. Record actual results and any gaps in JAPANESE_LEARNING_VALIDATION.md. Provide the verified Brave ZIP. No tag, release or Firefox changes.
+
+## Standalone continuation prompt — installed capture verification
+
+Follow the YouTube editor checkpoint above on build-automatic. Local SRT and simultaneous ASS reader comparisons passed. Run 51839734116 stopped before the click when the controlled page blocked Playwright polling. Repeat with the updated driver and the same page policy, then verify both installed browsers, media, ZIP and documentation. Do not publish a release.

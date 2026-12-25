@@ -47,7 +47,7 @@ def youtube_mining(ctx, base, evaluate, service, previews):
     page.bring_to_front()
     # Invoke the installed extension normally before mounting the player.
     # The shortcut grants activeTab for recording without selecting a track.
-    page.wait_for_function("document.hasFocus()")
+    assert page.evaluate("document.hasFocus()")
     subprocess.run(['xdotool','key','--clearmodifiers','ctrl+shift+f'], check=True)
     page.wait_for_timeout(450)
     page.evaluate("""() => {
@@ -81,10 +81,12 @@ def youtube_mining(ctx, base, evaluate, service, previews):
             "async()=>{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});return tab?.url?.split('?')[0]}", None), flush=True)
         # The sidebar is a foreground-emulated extension document, keep the player tab selected.
         player.evaluate('v=>{v.pause();v.currentTime=0.15}')
-        page.wait_for_function("!document.querySelector('video').seeking")
+        # Keep polling in the driver. wait_for_function retries via a string
+        # eval in the page, which this test deliberately disallows.
+        expect(player).to_have_js_property('seeking', False)
         button.evaluate('b=>b.click()')
-        page.wait_for_function("!document.querySelector('video').paused")
-        page.wait_for_function("document.querySelector('video').paused")
+        expect(player).to_have_js_property('paused', False,timeout=8000)
+        expect(player).to_have_js_property('paused', True,timeout=10000)
         print('Recording paused at', player.evaluate('v=>v.currentTime'), 'errors', errors, flush=True)
         frame = page.frame_locator('iframe.asbplayer-ui-frame:not(.asbplayer-hide)').last
         expect(frame.get_by_label('Study language')).to_have_value('Japanese',timeout=15000)
