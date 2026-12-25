@@ -213,3 +213,7 @@ Respond in Brazilian Portuguese on oyayasu/asbplayer-clip-editor, build-automati
 ## Standalone continuation prompt — literal subtitle publication
 
 Continue in Brazilian Portuguese on oyayasu/asbplayer-clip-editor, build-automatic only. Read AGENTS.md and its references. The user requested replacing the v1.3.0 installer with the verified build 43b485ae2e77db330883bc32a534c2c7ef00600f from run 51836201308. Verify the in-place publication on release 488174192 with the original URL, example 901981763, updated source link and SHA-256. Leave the original tag unchanged and record the result. No other release changes requested.
+
+## Standalone continuation prompt — literal v1.3.0 installer published
+
+Respond in Brazilian Portuguese on oyayasu/asbplayer-clip-editor, build-automatic only. Read AGENTS.md and the referenced documents. The December 25 release request is complete. See the [publication checks](JAPANESE_LEARNING_VALIDATION.md#december-25--verified-v130-literal-subtitle-installer). The existing v1.3.0 release now serves asset 942392470 from commit 43b485ae2e77db330883bc32a534c2c7ef00600f. Use this source for the current installer. The original tag remains unchanged. Await user feedback and require a new explicit request before any further publication or tag changes.
