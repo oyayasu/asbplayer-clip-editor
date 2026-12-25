@@ -225,3 +225,7 @@ Respond in Brazilian Portuguese on oyayasu/asbplayer-clip-editor, build-automati
 ## Standalone continuation prompt — installed capture verification
 
 Follow the YouTube editor checkpoint above on build-automatic. Local SRT and simultaneous ASS reader comparisons passed. Run 51839734116 stopped before the click when the controlled page blocked Playwright polling. Repeat with the updated driver and the same page policy, then verify both installed browsers, media, ZIP and documentation. Do not publish a release.
+
+## Standalone continuation prompt — verified YouTube editor repair
+
+Respond in Brazilian Portuguese on oyayasu/asbplayer-clip-editor, build-automatic only. Read AGENTS.md and the referenced documents. The tested installer ASBPlayer-Painel-Anki-Brave.zip is from 87c6c57bb6f6cc29818eb79502703476fc83dd5d, [run 51840181918](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/51840181918). See [the verification record](JAPANESE_LEARNING_VALIDATION.md#verified-sidebar-capture-and-japanese-editor). SRT mining and ASS reopening passed after tab capture on a controlled watch page in both installed browsers. Keep the node-based editor, sandboxed preview, subtitle and Anki contracts, and previous literal prompt. If the issue persists on a live page, check that the unpacked extension and video tab were reloaded, then collect only the first relevant error with private content removed. The current GitHub release still contains 43b485ae2e77db330883bc32a534c2c7ef00600f. Wait for an explicit publication request. No Firefox or tag changes.
