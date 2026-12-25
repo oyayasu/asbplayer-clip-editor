@@ -1375,3 +1375,7 @@ Filipe reports a paused player with a Japanese editor that flashes and disappear
 ### December 25 — Release order and exported ASS
 
 Filipe confirmed the Anki editor repair worked. First replace only the current installer on the existing automatic-v1.3.0 release with the ZIP from 87c6c57bb6f6cc29818eb79502703476fc83dd5d. Preserve the tag, example and download URL. Separately, make reloaded aligned subtitle downloads match the live JSON layout, with horizontal block pairs wrapping across rows in reading order. Provide that build for Filipe to test. Wait for his test feedback before another in-place replacement.
+
+### December 25 — ChatGPT composer suggestions
+
+Automatic → ChatGPT → Fill should work with an unaccepted inline suggestion in an empty composer. Keep accepted suggestions, typed text and mixed drafts protected. Do not press Tab, send the hint, change provider settings or relax the one-send and response ownership checks. This repair is independent of the ASS layout task.

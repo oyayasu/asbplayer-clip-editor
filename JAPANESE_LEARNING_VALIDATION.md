@@ -263,3 +263,11 @@ A second local comparison used the real SRT and ASS readers, extracted card text
 ### December 25 — Approval of the editor repair
 
 Filipe confirmed the editor now opens. The approved local ZIP matches the digest of artifact 17869033693 in successful run 51840181918. A local rehearsal checked the installer replacement, targeting release 488174192 and old asset 942392470. The ASS layout changes are excluded.
+
+### December 25 — Unaccepted ChatGPT suggestions
+
+At 6a2f3833a0f38a9af196f827ef0515ca300d2b48 the isolated relay suite passed 32/32. Three new suggestion-only cases failed before the fix. In a separate local Chromium 158 test with prosemirror-view 1.45.0, an empty document with a Decoration.widget at position 1 reproduced the reported draft warning before any submission.
+
+After the change, node --check json-relay/content.js, python -m py_compile jp/next_browser.py and git diff --check passed. The isolated jp/Relay.test.ts suite (TypeScript transpile, Jest 29.7 with jsdom, --runInBand) passed 44/44. This includes mixed drafts, accepted and literal text, a mention, a draft restored on focus, a different provider and four hint variants. The local ProseMirror test sent two consecutive multiline requests exactly once each, with no suggested text in either editor document, then preserved an ordinary draft identical to the suggested question.
+
+The signed-out ChatGPT page exposed a native textarea with no suggestion. The user's authenticated markup and end-to-end session remain unverified. No prompts were sent to a live service in these checks.

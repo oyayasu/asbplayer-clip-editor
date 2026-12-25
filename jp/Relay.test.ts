@@ -256,6 +256,90 @@ test('a private draft is preserved; a later explicit Fill can send from a cleare
     expect(run('STATUS','second-request').response).toContain('second-request');expect(clicks).toBe(1);
 });
 
+function chatEditor(html:string){
+    const input=document.createElement('div');
+    input.id='prompt-textarea';
+    input.className='ProseMirror';
+    input.setAttribute('contenteditable','true');
+    input.innerHTML='<p>'+html+'<br class="ProseMirror-trailingBreak"></p>';
+    document.querySelector('textarea')!.replaceWith(input);
+    return input;
+}
+const suggestion='<span class="ProseMirror-widget" contenteditable="false">Suggested question<kbd>Press Tab to accept</kbd></span>';
+
+test.each([
+    suggestion,
+    '<span aria-hidden="true" contenteditable="false">Outra pergunta</span>',
+    '<span contenteditable="false">Suggested question <kbd>Tab</kbd></span>',
+    '<span contenteditable="false" data-ghost-text>次の質問</span>',
+])('ChatGPT Fill sends only the prompt when the editor contains a decoration %s',async hint=>{
+    const input=chatEditor(hint),run=provider(),id='suggestion-only';
+    const sent:string[]=[];
+    document.querySelector('form')!.onsubmit=e=>{
+        e.preventDefault();
+        sent.push(input.textContent!);
+        appendTurn('assistant',JSON.stringify({_asbReceipt:id}));
+    };
+    // jsdom has no editing transaction. The installed browser test uses the real one.
+    const original=Object.getOwnPropertyDescriptor(document,'execCommand');
+    Object.defineProperty(document,'execCommand',{configurable:true,value:(_name:string,_ui:boolean,text:string)=>{
+        input.textContent=text;
+        return true;
+    }});
+    try{
+        run('RUN',id,'First line\nSecond line');
+        await jest.advanceTimersByTimeAsync(5000);
+        const result=run('STATUS',id,'',true);
+        expect(result.response).toBe(JSON.stringify({_asbReceipt:id}));
+        expect(sent).toEqual(['For this request, append "_asbReceipt": "suggestion-only" as the LAST top-level property in your completed JSON object.\nFirst line\nSecond line']);
+        expect(result.diagnostics).not.toContain('Suggested question');
+    }finally{
+        if(original)Object.defineProperty(document,'execCommand',original);
+        else Reflect.deleteProperty(document,'execCommand');
+    }
+});
+
+test.each([
+    'Suggested question',
+    'Press Tab to accept',
+    '<span>私</span>'+suggestion,
+    suggestion+'<strong>draft</strong>',
+    '<span contenteditable="false">@someone</span>',
+    '<span class="ProseMirror-widget"><span contenteditable="true">draft</span></span>',
+])('preserves accepted suggestions, literal text, mixed drafts and mentions: %s',async html=>{
+    const input=chatEditor(html),before=input.innerHTML,run=provider();
+    const send=jest.fn((e:Event)=>e.preventDefault());
+    document.querySelector('form')!.addEventListener('submit',send);
+    run('RUN','real-draft');
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(run('STATUS','real-draft').error).toMatch(/draft/i);
+    expect(input.innerHTML).toBe(before);
+    expect(send).not.toHaveBeenCalled();
+});
+
+test('a draft restored on focus is protected before the first edit',async()=>{
+    const input=chatEditor(suggestion),run=provider();
+    input.tabIndex=0;
+    input.onfocus=()=>{input.textContent='restored draft';};
+    const send=jest.fn((e:Event)=>e.preventDefault());
+    document.querySelector('form')!.addEventListener('submit',send);
+    run('RUN','focus-race');
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(run('STATUS','focus-race').error).toMatch(/changed on focus/i);
+    expect(input.textContent).toBe('restored draft');
+    expect(send).not.toHaveBeenCalled();
+});
+
+test('a ChatGPT hint marker never authorizes edits to a Gemini composer',async()=>{
+    const input=chatEditor(suggestion),before=input.innerHTML;
+    input.className='ql-editor';
+    const run=provider({hostname:'gemini.google.com',pathname:'/app/test'});
+    run('RUN','other-provider');
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(run('STATUS','other-provider').error).toMatch(/draft/i);
+    expect(input.innerHTML).toBe(before);
+});
+
 test('rebinds a composer replaced after insertion; ignores send controls from a different form',async()=>{
     document.body.innerHTML='<form id="decoy"><button aria-label="Send">Send</button></form><form id="chat"><textarea id="mobile-composer-prompt"></textarea><button type="button" aria-label="Start dictation"></button></form>';
     const run=provider(),id='replacement';

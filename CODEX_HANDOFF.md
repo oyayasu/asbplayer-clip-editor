@@ -233,3 +233,7 @@ Respond in Brazilian Portuguese on oyayasu/asbplayer-clip-editor, build-automati
 ## Standalone continuation prompt — publish editor first
 
 Respond in Brazilian Portuguese on oyayasu/asbplayer-clip-editor, build-automatic only. Read AGENTS.md and its references. Confirm this commit's in-place update of release 488174192 to the exact installer from run 51840181918. Keep the existing URL and tag. Then repair the reloaded ASS layout independently. Return that ZIP for testing and wait for Filipe's feedback before changing the release again.
+
+## Standalone continuation prompt — ChatGPT Fill only
+
+Respond in Brazilian Portuguese on oyayasu/asbplayer-clip-editor, build-automatic only. Read AGENTS.md and its references. Keep the separate ASS work independent. Starting from 6a2f3833a0f38a9af196f827ef0515ca300d2b48, json-relay/content.js checks a copy of the ChatGPT rich composer for suggestion-only decorations and rechecks the live draft after focus. See the December 25 suggestion checks in JAPANESE_LEARNING_VALIDATION.md. Local jp/Relay.test.ts and ProseMirror checks passed. Verify the installed jp/next_browser.py retry and the current build's ZIP in Actions. Deliver the tested installer for authenticated Brave acceptance. Preserve Gemini, Manual, Anki, media, scheduling and all other work. No publication, tag or Firefox changes.

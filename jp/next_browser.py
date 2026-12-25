@@ -23,17 +23,20 @@ def automatic_flow(ctx, page, frame, previews):
     ai.route('https://chatgpt.com/**',lambda r:r.fulfill(content_type='text/html',body=
         '<form><textarea name="prompt"></textarea><button type="submit">Send</button></form>'))
     ai.goto('https://chatgpt.com/g/g-p-fixture/project')
-    ai.evaluate("""() => {document.querySelector('form').onsubmit=e=>{
+    ai.evaluate("""() => {window.sent=[];document.querySelector('form').onsubmit=e=>{
         e.preventDefault();
+        const input=document.querySelector('textarea,#prompt-textarea');
+        const text=input.value??input.innerText;
+        window.sent.push(text);
         history.pushState({},'', '/g/g-p-fixture/c/fixture-thread');
         setTimeout(()=>history.replaceState({},'', '/c/fixture-thread'),800);
-        window.promptData=JSON.parse(document.querySelector('textarea').value.split('Quoted DATA: ').pop());
+        window.promptData=JSON.parse(text.split('Quoted DATA: ').pop());
         const reply=document.createElement('div');reply.dataset.messageAuthorRole='assistant';
         const article=document.createElement('article');article.dataset.turn='assistant';
         const reasoning=document.createElement('div');reasoning.className='markdown';reasoning.textContent='Thinking';article.append(reasoning);
         reply.className='markdown';const code=document.createElement('code');
-        const pre=document.createElement('pre');const receipt=JSON.parse(document.querySelector('textarea').value.split('"_asbReceipt": ')[1].split(' as the LAST')[0]);
-        document.querySelector('textarea').value='';
+        const pre=document.createElement('pre');const receipt=JSON.parse(text.split('"_asbReceipt": ')[1].split(' as the LAST')[0]);
+        if(input.tagName==='TEXTAREA')input.value='';else input.replaceChildren();
         const raw=JSON.stringify({...window.reply,_asbReceipt:receipt});
         code.textContent=raw.slice(0,-1);pre.append(code);reply.append(pre);
         article.append(reply);document.body.append(article);
@@ -52,12 +55,23 @@ def automatic_flow(ctx, page, frame, previews):
     assert sample['sentence'] not in diagnostics.locator('code').inner_text()
     if previews: page.screenshot(path=previews/'editor-rejected.png')
     chat_translation='A resposta do projeto chegou.'
-    ai.evaluate('(data)=>window.reply=data',{**sample,'translation':chat_translation})
+    # Retry from a rich composer whose only visible text is an unaccepted suggestion.
+    ai.evaluate("""data=>{
+        window.reply=data;
+        document.querySelector('textarea').outerHTML=
+          '<div id="prompt-textarea" class="ProseMirror" contenteditable="true" style="white-space:pre-wrap">'+
+          '<p><span contenteditable="false" class="ProseMirror-widget">Suggested question <kbd>Press Tab to accept</kbd></span>'+
+          '<br class="ProseMirror-trailingBreak"></p></div>';
+    }""",{**sample,'translation':chat_translation})
+    assert ai.evaluate("document.hidden && document.querySelector('#prompt-textarea').innerText.includes('Suggested question')")
     fill.click()
     expect(frame.get_by_role('textbox',name='Translation',exact=True)).to_have_value(chat_translation,timeout=35000)
     expect(export).to_be_enabled()
     assert ai.url.endswith('/c/fixture-thread')
     assert ai.evaluate('window.promptData.sentence')==captured
+    assert ai.evaluate("""document.hidden && window.sent.length===2 &&
+        window.sent[1].startsWith('For this request, append') && !/Suggested question|Press Tab to accept/.test(window.sent[1])""")
+    print('PASS hidden ChatGPT retry ignored the suggestion and sent only one study prompt.',flush=True)
     print('PASS background ChatGPT project initialization and canonical redirects through Fill, validation and Export readiness.',flush=True)
     # Two Fills in the same conversation. The first turn is lazy-mounted in a
     # real overflow viewport. The second recycles an earlier assistant element.

@@ -318,7 +318,7 @@ async function prepare(config,prompt,diagnostic){
   }catch(error){
     // No dispatch has happened. Remove only our exact text, still in the same live editor.
     if(inserted && inserted===chooseInput(config) && sameText(fieldText(inserted),prompt)){
-      try{fill(inserted,'');}catch{/* Keep the text available if the editor refused the cleanup. */}
+      try{fill(inserted,'',prompt);}catch{/* Keep the text available if the editor refused the cleanup. */}
     }
     throw error;
   }finally{checkNow=undefined;}
@@ -332,9 +332,24 @@ function isComplete(config,node) {
   if(turn.matches(finished)||turn.querySelector(finished))return true;
   return config.complete.some(selector=>Array.from(turn.querySelectorAll(selector)).some(usable));
 }
+function onlyChatGPTSuggestion(el) {
+  // ProseMirror renders unaccepted completions inside the editable DOM but
+  // outside its document. A mention or an arbitrary locked span can be a draft.
+  const hints='.ProseMirror-widget,[contenteditable="false"][aria-hidden="true"],'+
+    '[contenteditable="false"]:has(kbd),[contenteditable="false"][data-ghost-text]';
+  if(!el.querySelector(hints) || el.querySelector('[contenteditable="true"],[contenteditable="plaintext-only"]'))return false;
+  const copy=el.cloneNode(true);
+  copy.querySelectorAll(hints).forEach(node=>node.remove());
+  return !copy.textContent.replace(/\u200b/g,'').trim() &&
+    !copy.querySelector('[contenteditable="false"],img:not(.ProseMirror-separator)');
+}
 function fieldText(el) {
   if(el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement)return el.value;
-  return String(el?.innerText || el?.textContent || '').replace(/\u00a0/g,' ');
+  const text=String(el?.innerText || el?.textContent || '').replace(/\u00a0/g,' ');
+  // Only classify an otherwise empty composer. Keep the original multiline
+  // text for prompt verification and never match the wording of a suggestion.
+  if(text.trim() && profile().id==='chatgpt' && onlyChatGPTSuggestion(el))return '';
+  return text;
 }
 function nativeSetValue(el,message) {
   const proto=el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
@@ -344,11 +359,14 @@ function nativeSetValue(el,message) {
   el.dispatchEvent(new Event('change',{bubbles:true}));
 }
 function selectAll(el){
-  el.focus({preventScroll:true});const selection=getSelection(),range=document.createRange();
+  const selection=getSelection(),range=document.createRange();
   range.selectNodeContents(el);selection.removeAllRanges();selection.addRange(range);
 }
-function fill(el,message){
+function fill(el,message,expected=''){
   if(el instanceof HTMLTextAreaElement){nativeSetValue(el,message);return;}
+  el.focus({preventScroll:true});
+  if(profile().id==='chatgpt' && (!el.isConnected || !sameText(fieldText(el),expected)))
+    throw Error('The composer changed on focus. Check the draft before pressing Fill again.');
   selectAll(el);
   // Use the editor's normal editing transaction so controlled editors update their model.
   try{document.execCommand(message?'insertText':'delete',false,message);}catch{}
