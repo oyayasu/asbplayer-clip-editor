@@ -1359,3 +1359,7 @@ Read earlier cues above later cues while they overlap. For tied times preserve t
 ### Implementation of fidelity and reading order
 
 The shared structural prompt now uses contrasts such as 無理だろ and 無理かも. Only future requests use it. Keep the same asb-blocks-1 keys, saved wording, receipt and episode checks. The placed ASS files allocate rows downwards in stable start order and anchor each overlap group at the bottom. In a long chain, occupied rows can move together at a new cue boundary to reclaim expired rows. SRT timing, player reveal and ja-2 are unchanged.
+
+### English instructions for the structural prompt
+
+Keep the verified display order and use shared English instructions with Japanese and PT-BR examples. PT-BR remains the only target language. Distinguish a supported contextual sense (無理しないで) from an inferred outcome (無理だろ). The language choice alone does not establish higher translation quality or shorter generation time. Existing JSON backups can update one cue without resending a saved episode.

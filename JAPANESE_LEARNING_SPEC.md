@@ -194,3 +194,7 @@ On the Chromium branch, [Japanese subtitle playback](docs/japanese-study/legenda
 ## Subtitle window and static downloads
 
 The controls run in a separate browser window tied to the source tab. The video still owns translation and per-cue storage. Playback reveal and Anki focus remain interactive features of the extension. SRT and ASS downloads contain timed text for external players. The learner deferred an independent study file. Existing JSON backups still require a matching Japanese track. See [download options and timing](docs/japanese-study/legendas.md#baixar-uma-legenda).
+
+### Structural gloss fidelity
+
+Use English instructions for new structural subtitle requests, with short Brazilian Portuguese glosses in Japanese order. Resolve ambiguous words by context while preserving omissions, modality and register. Keep the independent natural translation for Anki. For overlapping cues, preserve chronological top-to-bottom order in the extension and both ASS exports. See [the Portuguese guide](docs/japanese-study/legendas.md) for saved translations and corrections.

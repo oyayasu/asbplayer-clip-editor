@@ -151,6 +151,7 @@ def structural_flow(ctx,base,video,command,msg,previews):
     episode = request('load', name='order.srt', text=overlapping)['state']['hash']
     prompt = request('prompt', hash=episode)['output']
     assert '無理だろ → “impossível, né?”' in prompt
+    assert 'Brazilian Portuguese (PT-BR)' in prompt and 'Leave omissions implicit' in prompt
     payload = json.loads(prompt.splitlines()[-1])
     assert payload['lines'] == [[i, ja] for i, (ja, _, _) in enumerate(cues, 1)]
     payload['lines'] = [dict(id=i, blocks=[[ja, pt]]) for i, (ja, _, pt) in enumerate(cues, 1)]
@@ -214,7 +215,7 @@ def structural_flow(ctx,base,video,command,msg,previews):
         document.querySelector('form').onsubmit=e=>{
             e.preventDefault();
             const input=document.querySelector('textarea'),prompt=input.value;
-            const data=JSON.parse(prompt.split('Entrada com lines em [id, fala]:').pop());
+            const data=JSON.parse(prompt.trim().split(String.fromCharCode(10)).at(-1));
             const receipt=JSON.parse(prompt.split('"_asbReceipt": ')[1].split(' as the LAST')[0]);
             if (!window.batches.length) window.firstPrompt = prompt;
             window.batches.push(data.lines.map(([id])=>id));

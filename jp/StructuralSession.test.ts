@@ -211,3 +211,24 @@ it('keeps old glosses and sends identical Manual and Automatic instructions only
     expect((await session.download(hash!, 0, false))[0].blocks).toEqual(saved);
     expect(sendMessage.mock.calls.length).toBe(n + 1);
 });
+
+it('applies a one-cue correction locally without touching other saved cues or asking the AI again', async () => {
+    const cues = [cue('朝'), cue('無理だろ｡\n', 1), cue('夜', 2)];
+    session.load(cues);
+    const { hash } = await state();
+    const n = sendMessage.mock.calls.length;
+    const archive = (lines: unknown[]) => JSON.stringify({schema:'asb-blocks-1',episode:hash,lines});
+    const original = [
+        { id: 1, blocks: [['朝', 'manhã']] },
+        { id: 2, blocks: [['無理だろ｡\n', 'sem chance, né?']] },
+        { id: 3, blocks: [['夜', 'noite']] },
+    ];
+    await run('import', { raw: archive(original) });
+    const fix = { id: 2, blocks: [['無理', 'impossível,'], ['だろ｡\n', 'né?']] };
+    await expect(run('import', { raw: archive([{ ...fix, id: 1 }]) })).rejects.toThrow(/Cue 1/);
+    await run('import', { raw: archive([fix]) });
+    session.load(cues);
+    expect((await state()).count).toBe(3);
+    expect(JSON.parse((await run('export'))!).lines).toEqual([original[0], fix, original[2]]);
+    expect(sendMessage.mock.calls.length).toBe(n);
+});

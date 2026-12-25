@@ -2,13 +2,15 @@
 
 A extensão exibe uma frase japonesa com furigana e uma tradução estrutural em português brasileiro. A tradução acompanha a ordem dos blocos japoneses. No cartão do Anki, o campo **Translation** continua reservado à tradução natural.
 
-Ao ouvir 無理だろ, por exemplo, procure a correspondência com “impossível, né?”. Em 無理かも, a ideia muda para “talvez seja impossível”. A orientação para novas traduções é manter o que ficou implícito em japonês, mesmo que o contexto permita adivinhar de quem se fala. Os modos **Manual** e **Automatic** usam a mesma orientação.
+Ao ouvir 無理だろ, por exemplo, procure a correspondência com “impossível, né?”. Em 無理かも, a ideia muda para “talvez seja impossível”. A orientação para novas traduções é manter o que ficou implícito em japonês, mesmo que o contexto permita adivinhar de quem se fala. Os modos **Manual** e **Automatic** usam as mesmas instruções em inglês e exemplos em japonês e português. As glosas continuam em português brasileiro. O contexto ajuda a distinguir sentidos, como em 無理しないで (“não se force”).
 
 ## Se o episódio já está traduzido
 
 Na aba do vídeo, abra **Japanese subtitles** no menu da extensão. Se necessário, carregue a mesma legenda japonesa em **Load subtitles**. Confira quantas falas estão salvas e escolha **Download format → Download subtitles**. Para um episódio já salvo, não é preciso abrir o chat nem traduzir de novo.
 
 A atualização preserva o texto das traduções anteriores. Para corrigir a ordem visual de um ASS antigo, basta baixar um novo ASS da mesma faixa. Se quiser conferir a nova orientação de tradução, escolha falas ainda não traduzidas. Alterar o horário ou o nome do arquivo não apaga as traduções salvas.
+
+Para corrigir uma fala salva, faça uma cópia em **Export JSON**. Em **Import JSON**, um arquivo de correção pode conter só os itens que quer alterar em `lines`. Mantenha `schema`, `episode`, o número de cada fala e o texto japonês exato. A extensão atualiza apenas os itens incluídos no arquivo e verifica se a legenda corresponde. Depois, baixe o ASS novamente.
 
 ## Primeiro episódio
 
