@@ -1363,3 +1363,7 @@ The shared structural prompt now uses contrasts such as 無理だろ and 無理�
 ### English instructions for the structural prompt
 
 Keep the verified display order and use shared English instructions with Japanese and PT-BR examples. PT-BR remains the only target language. Distinguish a supported contextual sense (無理しないで) from an inferred outcome (無理だろ). The language choice alone does not establish higher translation quality or shorter generation time. Existing JSON backups can update one cue without resending a saved episode.
+
+### December 25 — Approved v1.3.0 installer update
+
+The user requested an in-place update of the latest release to the tested literal subtitle build from run 51836201308. Retain the installer URL, the example archive, and the original tag. Put the matching source and test links in the release notes. Scope is limited to the public Chromium installer and documentation.
