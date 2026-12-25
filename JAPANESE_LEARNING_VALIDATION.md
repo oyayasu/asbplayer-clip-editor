@@ -259,3 +259,7 @@ A second local comparison used the real SRT and ASS readers, extracted card text
 - This verifies the controlled reproduction. The user's live player and profile remain untested. Chromium ran without AnkiConnect and Brave with a disposable Anki instance. A Brave unload policy warning did not interrupt either capture.
 - A separate local run passed 109 upstream playback, subtitle controller and recording tests. The test setup supplied storage event listeners missing from the original mock. No production behavior was stubbed in the installed capture scenarios.
 - [Installer artifact 17869033693](https://github.com/oyayasu/asbplayer-clip-editor/actions/runs/51840181918/artifacts/17869033693) is 26,475,534 bytes with SHA-256 `099aeba2d4b9b9474e26464d0c2c1fca61dcfabe8a48f2f26eb27522cdcf1759`. Verified CRC, all 303 entries, root manifest, offline dictionary, prompt, relay and preview sandbox. The manifest matches the current release byte for byte. The card editor bundle matches the local build. No release or tag change.
+
+### December 25 — Approval of the editor repair
+
+Filipe confirmed the editor now opens. The approved local ZIP matches the digest of artifact 17869033693 in successful run 51840181918. A local rehearsal checked the installer replacement, targeting release 488174192 and old asset 942392470. The ASS layout changes are excluded.

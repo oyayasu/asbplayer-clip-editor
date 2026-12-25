@@ -1371,3 +1371,7 @@ The user requested an in-place update of the latest release to the tested litera
 ### December 25 — YouTube mining after recording
 
 Filipe reports a paused player with a Japanese editor that flashes and disappears after sidebar capture. He reproduced it with ordinary subtitles and requested a plain SRT test. Check the normal local subtitle import and sidebar plus button, recording, editor persistence, editable Japanese, preview and reopening with simultaneous ASS events. Keep the host's content security policy, the existing audio and screenshot flow, and saved settings intact. This is a Chromium repair. No new release request.
+
+### December 25 — Release order and exported ASS
+
+Filipe confirmed the Anki editor repair worked. First replace only the current installer on the existing automatic-v1.3.0 release with the ZIP from 87c6c57bb6f6cc29818eb79502703476fc83dd5d. Preserve the tag, example and download URL. Separately, make reloaded aligned subtitle downloads match the live JSON layout, with horizontal block pairs wrapping across rows in reading order. Provide that build for Filipe to test. Wait for his test feedback before another in-place replacement.
